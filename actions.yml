@@ -261,8 +261,6 @@ carabiner-dev/actions/install/bnd:
 carabiner-dev/actions/install/download-and-verify:
   2fec8bd8e1dcfdea26080648070b4827f1fa0584:
     expires_at: 2026-12-09
-  833eed5876a6db1dbfd60289611ee40fc12f4fe2:
-    expires_at: 2026-11-29
   3fd22ad1abdd61a2337535c255a04eab3d4b23f1:
     expires_at: 2026-12-01
   7e009ddcb93ec994a0d078e8ceabc590c65f5e2f:
@@ -946,9 +944,6 @@ matlab-actions/run-tests:
   214a16e600ef2c705a4b2dd6c0794dc6957682a9:
     tag: v3.3.0
 matlab-actions/setup-matlab:
-  2323adb8243827ea460b0def4c413545aaec46a9:
-    tag: v3.0.2
-    expires_at: 2026-11-29
   f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d:
     tag: v3.1.0
 maxim-lobanov/setup-xcode:
