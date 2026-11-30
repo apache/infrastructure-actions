@@ -254,6 +254,7 @@
 - j178/prek-action@af4d4fcb6922b8e6f65c0426947125fcc38794ce
 - j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d
 - j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3
+- j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2
 - JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445
 - jasonetco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5
 - jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
@@ -274,6 +275,7 @@
 - jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d
 - jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
 - jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78
+- jdx/mise-action@3277a0f272901982804abc53abd93520db809be4
 - JetBrains/qodana-action@10be11607eb323a180e2b76b26c9c5cdceac3e77
 - JetBrains/qodana-action@3e8d76ff0e0241618abd808682f426afe84bab3f
 - JetBrains/qodana-action@13e3acbbaeb2cbfc37893b98e74594985edf42eb

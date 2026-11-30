@@ -727,6 +727,9 @@ j178/prek-action:
     expires_at: 2027-02-09
   7b101f8338a08d2bd6fdb3625e4e7692428763a3:
     tag: v3.1.1
+    expires_at: 2027-02-22
+  ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2:
+    tag: v3.1.2
 JamesIves/github-pages-deploy-action:
   fa24774553152dd7873cd16ebd8d959b010c5445:
     tag: v4.9.0
@@ -786,6 +789,9 @@ jdx/mise-action:
     expires_at: 2027-02-19
   924e7c586e33d7d4bae9c14e26c5d22e2beb6e78:
     tag: v5.3.0
+    expires_at: 2027-02-22
+  3277a0f272901982804abc53abd93520db809be4:
+    tag: v5.4.0
 JetBrains/qodana-action:
   10be11607eb323a180e2b76b26c9c5cdceac3e77:
     tag: v2026.2.1
