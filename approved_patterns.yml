@@ -19,7 +19,6 @@
 # This file was generated from actions.yml by gateway/gateway.py.
 # It will be regenerated and committed as part of various workflows.
 # DO NOT UPDATE MANUALLY. Update /actions.yml instead.
-- 1Password/load-secrets-action@e544b780808654ba8ceba5fb2fe2897103d92ff4
 - 1Password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2
 - 1Password/load-secrets-action/configure@70062d7a876d3eb6334754fa26efd2fbd90c32f2
 - actions-cool/check-user-permission@c21884f3dda18dafc2f8b402fe807ccc9ec1aa5e
@@ -33,7 +32,6 @@
 - anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26
 - anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c
 - anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
-- anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2
 - anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439
 - anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6
 - arduino/setup-protoc@*
@@ -46,7 +44,6 @@
 - astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
 - astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
 - awalsh128/cache-apt-pkgs-action@*
-- aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
 - aws-actions/configure-aws-credentials@cbe3b392738ccf3f987d68400dafcf4b0624a56c
 - aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
 - aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
@@ -69,7 +66,6 @@
 - bufbuild/buf-breaking-action@*
 - bufbuild/buf-lint-action@*
 - bufbuild/buf-setup-action@*
-- burnett01/rsync-deployments@4d419d1dc46d4a8a2b6ceab2f951f0f93b2da8f5
 - burnett01/rsync-deployments@155b6d6c1219ab2224c20c58d423a3f1b850395f
 - burnett01/rsync-deployments@2cbb5ed94b73d111d07a40b071b1c7d3c0272435
 - burnett01/rsync-deployments@c8300118e5f66a3fe187f35763d7e65848ae205a
@@ -148,7 +144,6 @@
 - crate-ci/typos@*
 - crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd
 - damccorm/tag-ur-it@6fa72bbf1a2ea157b533d7e7abeafdb5855dbea5
-- dart-lang/setup-dart@7654d458321ee25acccccfdb86cd48bd95768ff1
 - dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
 - dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
 - DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff
@@ -173,7 +168,6 @@
 - docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
 - docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e
 - docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-- docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8
 - docker/setup-qemu-action@1f40c72289eff860ee54a304f1438e3cff362e0a
 - docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
 - docker://jekyll/jekyll@sha256:400b8d1569f118bca8a3a09a25f32803b00a55d1ea241feaf5f904d66ca9c625
@@ -183,7 +177,6 @@
 - dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a
 - dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
 - easimon/maximize-build-space@*
-- editorconfig-checker/action-editorconfig-checker@840e866d93b8e032123c23bac69dece044d4d84c
 - editorconfig-checker/action-editorconfig-checker@51f63319f592f97930c73d9c46184d20bd206393
 - endersonmenezes/free-disk-space@2a22f8c59cae9cddae7194b33e6b92d023b2b4b8
 - endersonmenezes/free-disk-space@8b8cd4e2277836962939a8f3b4ea0ee4bc006156
@@ -206,7 +199,6 @@
 - goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94
 - goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de
 - gr2m/twitter-together@*
-- graalvm/setup-graalvm@5298d94fb55a4f185c602eeac5de1b553882abe2
 - graalvm/setup-graalvm@0426e2e191540e8514dff98dc52a5f5146a2a276
 - graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
 - graalvm/setup-graalvm@f70bc8032f90a104502824a54bcb94b6f01715bc
@@ -222,7 +214,6 @@
 - gradle/actions/wrapper-validation@9c971963bec38e04b3d30dcc455b5382be2fdbfb
 - gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6
 - gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
-- gradle/develocity-actions/maven-publish-build-scan@0e1f30c14ab56d0c1ecf229a0ffc3eb3e40e4642
 - gradle/develocity-actions/maven-publish-build-scan@4b276bd81fb55e2fcbae724c48699de57e2156eb
 - gradle/develocity-actions/maven-publish-build-scan@f852d93dada312948b1ba533226c28e05d756866
 - gradle/develocity-actions/maven-publish-build-scan@9d8792ab22712b19790c2abce53e9ebb2694c312
@@ -232,7 +223,6 @@
 - gradle/develocity-actions/setup-docker@9d8792ab22712b19790c2abce53e9ebb2694c312
 - gradle/develocity-actions/setup-docker@b8f7a85ff7bd4e08e804f3e5331e5c48b2e6eb17
 - gradle/develocity-actions/setup-docker@943a479a212bba581c53489a13a2dfe02973ece0
-- gradle/develocity-actions/setup-maven@0e1f30c14ab56d0c1ecf229a0ffc3eb3e40e4642
 - gradle/develocity-actions/setup-maven@4b276bd81fb55e2fcbae724c48699de57e2156eb
 - gradle/develocity-actions/setup-maven@f852d93dada312948b1ba533226c28e05d756866
 - gradle/develocity-actions/setup-maven@9d8792ab22712b19790c2abce53e9ebb2694c312
@@ -251,7 +241,6 @@
 - helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957
 - helm/chart-testing-action@6ec842c01de15ebb84c8627d2744a0c2f2755c9f
 - helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510
-- helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc
 - helm/kind-action@06c1ae10762d3b9c1644e7fe69596ae519e015a2
 - helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa
 - helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376
@@ -265,7 +254,6 @@
 - j178/prek-action@af4d4fcb6922b8e6f65c0426947125fcc38794ce
 - j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d
 - j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3
-- JamesIves/github-pages-deploy-action@d92aa235d04922e8f08b40ce78cc5442fcfbfa2f
 - JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445
 - jasonetco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5
 - jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
@@ -286,7 +274,6 @@
 - jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d
 - jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
 - jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78
-- JetBrains/qodana-action@b588768b6e7e6da579e518bc584f79de0d243692
 - JetBrains/qodana-action@10be11607eb323a180e2b76b26c9c5cdceac3e77
 - JetBrains/qodana-action@3e8d76ff0e0241618abd808682f426afe84bab3f
 - JetBrains/qodana-action@13e3acbbaeb2cbfc37893b98e74594985edf42eb
@@ -302,7 +289,6 @@
 - julia-actions/julia-runtest@*
 - julia-actions/setup-julia@*
 - juliaregistries/tagbot@*
-- JustinBeckwith/linkinator-action@36a0bfbfecd5e237e8f8531537a693616c505faf
 - JustinBeckwith/linkinator-action@12f7a61a56e5e75d659f0dfd6357e2d852ede281
 - jwgmeligmeyling/checkstyle-github-action@*
 - jwgmeligmeyling/pmd-github-action@322e346bd76a0757c4d54ff9209e245965aa066d
@@ -343,7 +329,6 @@
 - olafurpg/setup-scala@*
 - opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4
 - oracle-actions/setup-java@*
-- orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5
 - orhun/git-cliff-action@3d96a18cc4ec17e9dc69ddcc424ccafaf1f78ce2
 - orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff
 - ossf/scorecard-action@*
@@ -387,7 +372,6 @@
 - rubygems/release-gem@7f9650160c1a4e7989fdc9855807bdbd421d8b6b
 - rubygems/release-gem@5c53f5308233b7c0f47411f0471b3faae6fa57b2
 - rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e
-- runs-on/action@46910bf61b41721b0579f237e186afb35477007a
 - runs-on/action@efac073ea2507ec18797de3a81704201ade11d9d
 - runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3
 - runs-on/action@284bff869d4a825f778ac7c38e50f1e31ef198fd
@@ -439,14 +423,12 @@
 - swift-actions/setup-swift@*
 - taiki-e/install-action@*
 - tcort/github-action-markdown-link-check@e047c5b37f24ab722bbef1a27b6fab7f96bc4068
-- terraform-linters/setup-tflint@6e1e0642c0289bd619021bf6b34e3c08ed1e005a
 - terraform-linters/setup-tflint@1cf010d3c7aef302051ccdb68c14c5dc2efa34ef
 - terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337
 - test-summary/action@*
 - testlens-app/setup-testlens@*
 - TobKed/label-when-approved-action@*
 - untitaker/hyperlink@9375bc4063712ad490d5eb3d54df0b6aade15e54
-- uraimo/run-on-arch-action@f9b26e3a1a408d5fd530d20c17b9f3f4428ff8d9
 - uraimo/run-on-arch-action@460cb8e6d9f726a588fc9b5e681c8a6cab09ae41
 - uraimo/run-on-arch-action@fa1f3e7de95534497266c7265950b5188355fbfb
 - uraimo/run-on-arch-action@9893a0f995e5148dcc313ba661820f3992cffcc1
