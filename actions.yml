@@ -216,8 +216,6 @@ carabiner-dev/actions/install/ampel:
 carabiner-dev/actions/install/ampel-bootstrap:
   16009dca48ac369882d4333f1d15d7cd3a4ded31:
     expires_at: 2026-12-09
-  3fd22ad1abdd61a2337535c255a04eab3d4b23f1:
-    expires_at: 2026-12-01
   7e009ddcb93ec994a0d078e8ceabc590c65f5e2f:
     expires_at: 2026-12-02
   3a78164ce274684c2651607612ead1bc00cbe4b4:
@@ -249,8 +247,6 @@ carabiner-dev/actions/install/bnd:
 carabiner-dev/actions/install/download-and-verify:
   2fec8bd8e1dcfdea26080648070b4827f1fa0584:
     expires_at: 2026-12-09
-  3fd22ad1abdd61a2337535c255a04eab3d4b23f1:
-    expires_at: 2026-12-01
   7e009ddcb93ec994a0d078e8ceabc590c65f5e2f:
     expires_at: 2026-12-02
   3a78164ce274684c2651607612ead1bc00cbe4b4:
@@ -742,9 +738,6 @@ jasonetco/create-an-issue:
 jdx/mise-action:
   5228313ee0372e111a38da051671ca30fc5a96db:
     keep: true
-  7e36c90d9ab29c415a2384db3006f3ec8a8cc654:
-    tag: v4.2.4
-    expires_at: 2026-12-01
   c2a87611a18de5b3828c5652fe268e992400cb5c:
     tag: v4.3.0
     expires_at: 2026-12-27
@@ -986,9 +979,6 @@ phoenix-actions/test-reporting:
   7317eea6e13c47348dd0bb318669485157c518d6:
     tag: v16
 pnpm/action-setup:
-  0977fd99725f1db4007ccb2928dbb4e90d06cc86:
-    tag: v6.0.10
-    expires_at: 2026-12-01
   ea17c68df8912ef543352723c149a84f56e3d413:
     tag: v6.1.0
     expires_at: 2027-01-28
@@ -1010,9 +1000,6 @@ PyO3/maturin-action:
   '*':
     keep: true
 pypa/cibuildwheel:
-  1828c10ab37f080699c7b81cea34097c684a7074:
-    tag: v4.2.0
-    expires_at: 2026-12-01
   e090b81e30c4d855ea63bf4b6e59204c09a101ae:
     tag: v4.2.1
     expires_at: 2026-12-29
