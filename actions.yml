@@ -216,8 +216,6 @@ carabiner-dev/actions/install/ampel:
 carabiner-dev/actions/install/ampel-bootstrap:
   16009dca48ac369882d4333f1d15d7cd3a4ded31:
     expires_at: 2026-12-09
-  7e009ddcb93ec994a0d078e8ceabc590c65f5e2f:
-    expires_at: 2026-12-02
   3a78164ce274684c2651607612ead1bc00cbe4b4:
     expires_at: 2026-12-05
   b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0:
@@ -247,8 +245,6 @@ carabiner-dev/actions/install/bnd:
 carabiner-dev/actions/install/download-and-verify:
   2fec8bd8e1dcfdea26080648070b4827f1fa0584:
     expires_at: 2026-12-09
-  7e009ddcb93ec994a0d078e8ceabc590c65f5e2f:
-    expires_at: 2026-12-02
   3a78164ce274684c2651607612ead1bc00cbe4b4:
     expires_at: 2026-12-05
   b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0:

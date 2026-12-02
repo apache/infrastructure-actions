@@ -81,7 +81,6 @@
 - carabiner-dev/actions/install/ampel@63d43b57262e65927864c8f7ca0a6a8efe06acc0
 - carabiner-dev/actions/install/ampel@2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee
 - carabiner-dev/actions/install/ampel-bootstrap@16009dca48ac369882d4333f1d15d7cd3a4ded31
-- carabiner-dev/actions/install/ampel-bootstrap@7e009ddcb93ec994a0d078e8ceabc590c65f5e2f
 - carabiner-dev/actions/install/ampel-bootstrap@3a78164ce274684c2651607612ead1bc00cbe4b4
 - carabiner-dev/actions/install/ampel-bootstrap@b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0
 - carabiner-dev/actions/install/ampel-bootstrap@1de052702eb39872464f14270b996785a039a48a
@@ -93,7 +92,6 @@
 - carabiner-dev/actions/install/bnd@63d43b57262e65927864c8f7ca0a6a8efe06acc0
 - carabiner-dev/actions/install/bnd@2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee
 - carabiner-dev/actions/install/download-and-verify@2fec8bd8e1dcfdea26080648070b4827f1fa0584
-- carabiner-dev/actions/install/download-and-verify@7e009ddcb93ec994a0d078e8ceabc590c65f5e2f
 - carabiner-dev/actions/install/download-and-verify@3a78164ce274684c2651607612ead1bc00cbe4b4
 - carabiner-dev/actions/install/download-and-verify@b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0
 - carabiner-dev/actions/install/download-and-verify@1de052702eb39872464f14270b996785a039a48a
