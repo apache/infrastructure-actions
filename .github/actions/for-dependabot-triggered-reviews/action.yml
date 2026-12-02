@@ -221,7 +221,7 @@ runs:
       if: false
     - uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269  # v2.19.0
       if: false
-    - uses: matlab-actions/run-tests@214a16e600ef2c705a4b2dd6c0794dc6957682a9  # v3.3.0
+    - uses: matlab-actions/run-tests@27b07901ca84415a3e054326b7e34b9ffb6b6517  # v3.4.0
       if: false
     - uses: matlab-actions/setup-matlab@f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d  # v3.1.0
       if: false
