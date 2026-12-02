@@ -422,6 +422,9 @@ dependabot/fetch-metadata:
 DigitalPebble/aspen:
   33136befd440058415d657702454a1c3b5d725bb:
     tag: v1.4.1
+    expires_at: 2027-01-01
+  97802426c1d7d84f673d25ad63fc8af912b44c2a:
+    tag: v1.5.0
 dlang-community/setup-dlang:
   '*':
     keep: true
