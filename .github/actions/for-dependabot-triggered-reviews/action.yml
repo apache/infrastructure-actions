@@ -57,7 +57,7 @@ runs:
       if: false
     - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
       if: false
-    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+    - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
       if: false
     - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
       if: false
