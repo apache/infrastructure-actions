@@ -276,6 +276,7 @@
 - JetBrains/qodana-action@3e8d76ff0e0241618abd808682f426afe84bab3f
 - JetBrains/qodana-action@13e3acbbaeb2cbfc37893b98e74594985edf42eb
 - JetBrains/qodana-action@aa698739cd4b8204ad53291bea7e16cd75da3c9f
+- JetBrains/qodana-action@ebc36052f1e11cb3d0c02c2de950d70d538d9e30
 - jidicula/clang-format-action@*
 - Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d
 - jlumbroso/free-disk-space@*

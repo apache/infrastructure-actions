@@ -796,6 +796,9 @@ JetBrains/qodana-action:
     expires_at: 2027-02-14
   aa698739cd4b8204ad53291bea7e16cd75da3c9f:
     tag: v2026.3.1
+    expires_at: 2027-02-25
+  ebc36052f1e11cb3d0c02c2de950d70d538d9e30:
+    tag: v2026.3.2
 jidicula/clang-format-action:
   '*':
     keep: true
