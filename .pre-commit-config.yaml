@@ -113,6 +113,7 @@ repos:
           (?x)
           ^(?:.*/)?AGENTS\.md$|
           ^(?:.*/)?CLAUDE\.md$|
+          ^\.agents/skills/|
           ^stash/.*\.md$|
           ^website-comment/adapters/jekyll/test/fixture/
         args:
