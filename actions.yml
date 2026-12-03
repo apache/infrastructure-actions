@@ -95,6 +95,9 @@ astral-sh/setup-uv:
     expires_at: 2027-02-14
   1db35dd8eee11c5894872e0b383ae6c406cf738d:
     tag: v10.4.0
+    expires_at: 2027-02-25
+  36300bab3f61b84e19f32b6bd26b7897f3c7e951:
+    tag: v10.4.2
 awalsh128/cache-apt-pkgs-action:
   '*':
     keep: true
@@ -902,6 +905,9 @@ manusa/actions-setup-minikube:
 matlab-actions/run-tests:
   214a16e600ef2c705a4b2dd6c0794dc6957682a9:
     tag: v3.3.0
+    expires_at: 2027-02-25
+  27b07901ca84415a3e054326b7e34b9ffb6b6517:
+    tag: v3.4.0
 matlab-actions/setup-matlab:
   f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d:
     tag: v3.1.0
