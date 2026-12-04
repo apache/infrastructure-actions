@@ -20,6 +20,7 @@
 # It will be regenerated and committed as part of various workflows.
 # DO NOT UPDATE MANUALLY. Update /actions.yml instead.
 - 1Password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2
+- 1Password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8
 - 1Password/load-secrets-action/configure@70062d7a876d3eb6334754fa26efd2fbd90c32f2
 - 1Password/load-secrets-action/configure@55bb48c218ea7595f76ba4566718d9d09d9ab9c8
 - actions-cool/check-user-permission@c21884f3dda18dafc2f8b402fe807ccc9ec1aa5e
