@@ -21,6 +21,7 @@
 # DO NOT UPDATE MANUALLY. Update /actions.yml instead.
 - 1Password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2
 - 1Password/load-secrets-action/configure@70062d7a876d3eb6334754fa26efd2fbd90c32f2
+- 1Password/load-secrets-action/configure@55bb48c218ea7595f76ba4566718d9d09d9ab9c8
 - actions-cool/check-user-permission@c21884f3dda18dafc2f8b402fe807ccc9ec1aa5e
 - addnab/docker-run-action@4f65fabd2431ebc8d299f8e5a018d79a769ae185
 - AdoptOpenJDK/install-jdk@*
@@ -182,6 +183,7 @@
 - endersonmenezes/free-disk-space@8b8cd4e2277836962939a8f3b4ea0ee4bc006156
 - endersonmenezes/free-disk-space@8ffcdf1b35c974f0b10496711e9a22bcb0ff3790
 - endersonmenezes/free-disk-space@24d3e2af1fe79ccdde8844605337a8835e20d012
+- endersonmenezes/free-disk-space@4516616667e257a13e9a7738695253958f4bb4c6
 - EnricoMi/publish-unit-test-result-action@*
 - eps1lon/actions-label-merge-conflict@*
 - erisu/apache-rat-action@30c94d10ed21e6f6fd5590dc5c158f58cae7a0dd
