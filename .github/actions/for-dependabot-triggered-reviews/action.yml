@@ -223,7 +223,7 @@ runs:
       if: false
     - uses: matlab-actions/run-tests@27b07901ca84415a3e054326b7e34b9ffb6b6517  # v3.4.0
       if: false
-    - uses: matlab-actions/setup-matlab@f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d  # v3.1.0
+    - uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17  # v3.2.0
       if: false
     - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29  # v2.2.1
       if: false
