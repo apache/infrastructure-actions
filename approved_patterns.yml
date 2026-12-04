@@ -318,6 +318,7 @@
 - matlab-actions/run-tests@214a16e600ef2c705a4b2dd6c0794dc6957682a9
 - matlab-actions/run-tests@27b07901ca84415a3e054326b7e34b9ffb6b6517
 - matlab-actions/setup-matlab@f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d
+- matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17
 - maxim-lobanov/setup-xcode@*
 - medyagh/setup-minikube@*
 - mikepenz/action-junit-report@*

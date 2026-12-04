@@ -920,6 +920,9 @@ matlab-actions/run-tests:
 matlab-actions/setup-matlab:
   f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d:
     tag: v3.1.0
+    expires_at: 2027-02-26
+  561cd5a9cb2e0fad85552fa38f63101ac36c8e17:
+    tag: v3.2.0
 maxim-lobanov/setup-xcode:
   '*':
     keep: true
