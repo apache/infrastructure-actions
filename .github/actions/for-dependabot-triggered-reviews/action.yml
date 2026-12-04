@@ -159,7 +159,7 @@ runs:
       if: false
     - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de  # v7.3.0
       if: false
-    - uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90  # v1.6.10
+    - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37  # v1.6.11
       if: false
     - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
       if: false
