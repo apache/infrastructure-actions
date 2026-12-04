@@ -579,6 +579,9 @@ graalvm/setup-graalvm:
     expires_at: 2027-02-11
   60e76998d25690099182b796e99b8804da582d90:
     tag: v1.6.10
+    expires_at: 2027-02-26
+  aa9f8f0403ea5923f3136e7d965d41f98c28ac37:
+    tag: v1.6.11
 gradle/actions/dependency-submission:
   9c971963bec38e04b3d30dcc455b5382be2fdbfb:
     tag: v6.3.0

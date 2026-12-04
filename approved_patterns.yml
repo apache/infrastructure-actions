@@ -204,6 +204,7 @@
 - graalvm/setup-graalvm@f70bc8032f90a104502824a54bcb94b6f01715bc
 - graalvm/setup-graalvm@d6eca2595046623d69d636041513c80abf745406
 - graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90
+- graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37
 - gradle/actions/dependency-submission@9c971963bec38e04b3d30dcc455b5382be2fdbfb
 - gradle/actions/dependency-submission@3f5f9adaf7d9fecd50b5935e54106014257a94e6
 - gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c
