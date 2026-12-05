@@ -225,8 +225,6 @@ carabiner-dev/actions/install/ampel:
 carabiner-dev/actions/install/ampel-bootstrap:
   16009dca48ac369882d4333f1d15d7cd3a4ded31:
     expires_at: 2026-12-09
-  3a78164ce274684c2651607612ead1bc00cbe4b4:
-    expires_at: 2026-12-05
   b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0:
     expires_at: 2026-12-09
   1de052702eb39872464f14270b996785a039a48a:
@@ -254,8 +252,6 @@ carabiner-dev/actions/install/bnd:
 carabiner-dev/actions/install/download-and-verify:
   2fec8bd8e1dcfdea26080648070b4827f1fa0584:
     expires_at: 2026-12-09
-  3a78164ce274684c2651607612ead1bc00cbe4b4:
-    expires_at: 2026-12-05
   b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0:
     expires_at: 2026-12-09
   1de052702eb39872464f14270b996785a039a48a:
@@ -314,9 +310,6 @@ CodSpeedHQ/action:
   ca909ca8b60401c041f627a1d9117aa90dce9524:
     tag: v5.8.1
 commit-check/commit-check-action:
-  f803083a5bf0867b60d77189bc3810fce2f0e314:
-    tag: v2.15.0
-    expires_at: 2026-12-05
   fd3d923eab0876650f261d2a75572e8161a9a58e:
     tag: v2.16.0
     expires_at: 2027-01-02
@@ -1128,9 +1121,6 @@ rustsec/*:
   '*':
     keep: true
 sbt/setup-sbt:
-  c7d2d6258b4bd0d3ec5129e6b3453199d3c79729:
-    tag: v1.5.8
-    expires_at: 2026-12-05
   82da71df4e122282484a99a8d70096bc2369dbd8:
     tag: v1.5.9
     expires_at: 2026-12-16
@@ -1294,9 +1284,6 @@ vishalsinha21/dynamic-checklist:
   '*':
     keep: true
 zizmorcore/zizmor-action:
-  70fb788f84895a7701f5643d103d587e460b5c99:
-    tag: v0.6.3
-    expires_at: 2026-12-05
   cc914d7f3750a2d13d75c7f184a1060aa0e9d482:
     tag: v0.6.4
     expires_at: 2027-01-09
