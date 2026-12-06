@@ -73,11 +73,15 @@ Each action (restore and save) has specific inputs tailored to its functionality
 they are specifically modeled after `actions/cache` and `actions/upload-artifact` to provide a drop in replacement.
 Please refer to the action metadata (`action.yml`) for a comprehensive list of inputs, including descriptions and default values.
 
-The `restore` action has an optional "overwrite" input which defaults to `false` - when set to "true", it
+The `restore` action has an optional `clean` input which defaults to `false` - when set to `true`, it
 will delete the existing contents of the target directory before restoring the stash.
 
+Another input (modeled after `actions/cache`) is `lookup-only`.  When set to `true`, the `restore` action only checks if the
+stash exists, but does not download it.  This is useful for workflows that create the stash, but do not themselves use it.
+
 Additionally, the `restore` action has an output `stash-hit` which is set to `true` if the cache was restored successfully,
-`false` if no cache was restored and '' if the action failed (an error will be thrown unless `continue-on-error` is set).
+or found if `lookup-only` is `true`, `false` if no cache was restored/found and '' if the action failed (an error will be
+thrown unless `continue-on-error` is set).
 A technical limitation of composite actions like `Stash` is that all outputs are **strings**.
 Therefore, an explicit comparison has to be used when using the output:
 `if: ${{ steps.restore-stash.outputs.stash-hit == 'true' }}`

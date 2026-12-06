@@ -144,6 +144,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test intra-workflow stash lookup
+        uses: ./stash/restore
+        id: lookup-intra
+        with:
+          key: test/stash-${{ matrix.os }}-${{ github.sha }}
+          path: intra/stash/
+          lookup-only: true
+
+      - name: Verify intra-workflow stash lookup
+        shell: bash
+        run: |
+          [[ "${stash_hit}" == "true" ]] || { echo "Unexpected stash miss"; exit 1; }
+          [[ ! -d intra ]] || { echo "Unexpected stash download"; exit 1; }
+        env:
+          stash_hit: "${{ steps.lookup-intra.outputs.stash-hit }}"
+
       - name: Test intra-workflow stash
         uses: ./stash/restore
         with:
@@ -153,6 +169,22 @@ jobs:
       - shell: bash
         run: ls -laR intra
 
+      - name: Test inter-workflow stash lookup
+        uses: ./stash/restore
+        id: lookup-inter
+        with:
+          key: test-stash-cross-${{ matrix.os }}
+          path: inter/stash/
+          lookup-only: true
+
+      - name: Verify inter-workflow stash lookup
+        shell: bash
+        run: |
+          [[ "${stash_hit}" == "true" ]] || { echo "Unexpected stash miss"; exit 1; }
+          [[ ! -d inter ]] || { echo "Unexpected stash download"; exit 1; }
+        env:
+          stash_hit: "${{ steps.lookup-inter.outputs.stash-hit }}"
+
       - name: Test inter-workflow stash
         uses: ./stash/restore
         with:
@@ -161,3 +193,18 @@ jobs:
 
       - shell: bash
         run: ls -laR inter/
+
+      - name: Lookup non-existent stash
+        uses: ./stash/restore
+        id: lookup-nonexistent
+        with:
+          key: this-should-fail
+          path: any
+          lookup-only: true
+
+      - name: Verify lookup of non-existent stash
+        shell: bash
+        run: |
+          [[ "${stash_hit}" == "false" ]] || { echo "Unexpected stash hit"; exit 1; }
+        env:
+          stash_hit: "${{ steps.lookup-nonexistent.outputs.stash-hit }}"
