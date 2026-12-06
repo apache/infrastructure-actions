@@ -45,6 +45,11 @@ inputs:
         If true, only the current branch will be searched for the stash.
         If false, the base branch(PRs)/default branch will be searched as well.
     default: "false"
+  lookup-only:
+    description: >
+        If false (the default), the stash is downloaded.
+        If true, only the existence of the stash is verified.
+    default: "false"
   retry-count:
     description: >
       Number of attempts for downloading the stash artifact. When `gh run download`
@@ -124,6 +129,7 @@ runs:
         run_id: "${{ github.run_id }}"
         stash_key: "${{ inputs.key }}"
         only_current_branch: "${{ inputs.only-current-branch }}"
+        lookup_only: "${{ inputs.lookup-only }}"
 
       shell: python3 {0}
       run: |
@@ -154,13 +160,19 @@ runs:
         else:
             gs.set_output("stash_name", stash["name"])
             gs.set_output("stash_run_id", stash["workflow_run"]["id"])
-            print(
-                f"Restoring {stash['name']} from branch {stash['workflow_run']['head_branch']}."
-            )
+            if env("lookup_only"):
+              print(
+                  f"Found {stash['name']} on branch {stash['workflow_run']['head_branch']}."
+              )
+              print("Skipping download as lookup-only was set to true.")
+            else:
+              print(
+                  f"Restoring {stash['name']} from branch {stash['workflow_run']['head_branch']}."
+              )
 
     - name: Download Stash
       shell: python3 {0}
-      if: steps.check-stash.outputs.stash_found != 'false'
+      if: steps.check-stash.outputs.stash_found != 'false' && inputs.lookup-only != 'true'
       id: download
       env:
         PYTHONPATH: "${{ github.action_path }}"
@@ -183,9 +195,14 @@ runs:
       if: ${{ ! cancelled() && steps.check-deps.conclusion == 'success'}}
       shell: bash
       run: |
-        if [ "${{ steps.download.outputs.download }}" == "success" ]; then
+        if [[ "${lookup_only}" == "true" ]] && [[ "${stash_found}" != "false" ]]; then
+          echo "stash-hit=true" >> $GITHUB_OUTPUT
+        elif [ "${{ steps.download.outputs.download }}" == "success" ]; then
           echo "stash-hit=true" >> $GITHUB_OUTPUT
         else
           echo "stash-hit=false" >> $GITHUB_OUTPUT
           echo "No stash found for keys ${{ steps.mung.outputs.stash_head }} or ${{ steps.mung.outputs.stash_base }}."
         fi
+      env:
+        lookup_only: "${{ inputs.lookup-only }}"
+        stash_found: "${{ steps.check-stash.outputs.stash_found }}"
