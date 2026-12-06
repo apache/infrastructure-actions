@@ -193,3 +193,18 @@ jobs:
 
       - shell: bash
         run: ls -laR inter/
+
+      - name: Lookup non-existent stash
+        uses: ./stash/restore
+        id: lookup-nonexistent
+        with:
+          key: this-should-fail
+          path: any
+          lookup-only: true
+
+      - name: Verify lookup of non-existent stash
+        shell: bash
+        run: |
+          [[ "${stash_hit}" == "false" ]] || { echo "Unexpected stash hit"; exit 1; }
+        env:
+          stash_hit: "${{ steps.lookup-nonexistent.outputs.stash-hit }}"
