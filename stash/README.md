@@ -73,7 +73,7 @@ Each action (restore and save) has specific inputs tailored to its functionality
 they are specifically modeled after `actions/cache` and `actions/upload-artifact` to provide a drop in replacement.
 Please refer to the action metadata (`action.yml`) for a comprehensive list of inputs, including descriptions and default values.
 
-The `restore` action has an optional "overwrite" input which defaults to `false` - when set to "true", it
+The `restore` action has an optional `clean` input which defaults to `false` - when set to `true`, it
 will delete the existing contents of the target directory before restoring the stash.
 
 Another input (modeled after `actions/cache`) is `lookup-only`.  When set to `true`, the `restore` action only checks if the
