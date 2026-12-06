@@ -19,6 +19,8 @@ on:
       - ".github/workflows/stash-action-test.yml"
       - "stash/**"
   push:
+    branches:
+      - main
     paths:
       - ".github/workflows/stash-action-test.yml"
       - "stash/**"
@@ -153,7 +155,7 @@ jobs:
       - name: Verify intra-workflow stash lookup
         shell: bash
         run: |
-          [[ "${stash_hit}" == "true" ]] || { echo "Stash miss"; exit 1; }
+          [[ "${stash_hit}" == "true" ]] || { echo "Unexpected stash miss"; exit 1; }
           [[ ! -d intra ]] || { echo "Unexpected stash download"; exit 1; }
         env:
           stash_hit: "${{ steps.lookup-intra.outputs.stash-hit }}"

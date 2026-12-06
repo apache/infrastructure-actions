@@ -47,8 +47,8 @@ inputs:
     default: "false"
   lookup-only:
     description: >
-        If false (the default), the stash is downloaded.
-        If true, only the existence of the stash is verified.
+      If false (the default), the stash is downloaded.
+      If true, only the existence of the stash is verified.
     default: "false"
   retry-count:
     description: >
@@ -73,8 +73,9 @@ inputs:
 outputs:
   stash-hit:
     description: >
-      A string ('true' or 'false') that indicates if a stash was restored or not. It is not
-      possible to make this a boolean, as composite-action outputs are always strings. Sorry.
+      A string ('true' or 'false') that indicates if a stash was restored (or found,
+      if `lookup-only` is true) or not. It is not possible to make this a boolean,
+      as composite-action outputs are always strings. Sorry.
     value: ${{ steps.output.outputs.stash-hit }}
 
 runs:
@@ -158,17 +159,18 @@ runs:
             print(f"Stash not found for key: {env('stash_key')}")
             gs.set_output("stash_found", "false")
         else:
+            gs.set_output("stash_found", "true")
             gs.set_output("stash_name", stash["name"])
             gs.set_output("stash_run_id", stash["workflow_run"]["id"])
-            if env("lookup_only"):
-              print(
-                  f"Found {stash['name']} on branch {stash['workflow_run']['head_branch']}."
-              )
-              print("Skipping download as lookup-only was set to true.")
+            if env("lookup_only") == "true":
+                print(
+                    f"Found {stash['name']} on branch {stash['workflow_run']['head_branch']}."
+                )
+                print("Skipping download as lookup-only was set to true.")
             else:
-              print(
-                  f"Restoring {stash['name']} from branch {stash['workflow_run']['head_branch']}."
-              )
+                print(
+                    f"Restoring {stash['name']} from branch {stash['workflow_run']['head_branch']}."
+                )
 
     - name: Download Stash
       shell: python3 {0}
@@ -195,7 +197,7 @@ runs:
       if: ${{ ! cancelled() && steps.check-deps.conclusion == 'success'}}
       shell: bash
       run: |
-        if [[ "${lookup_only}" == "true" ]] && [[ "${stash_found}" != "false" ]]; then
+        if [[ "${lookup_only}" == "true" ]] && [[ "${stash_found}" == "true" ]]; then
           echo "stash-hit=true" >> $GITHUB_OUTPUT
         elif [ "${{ steps.download.outputs.download }}" == "success" ]; then
           echo "stash-hit=true" >> $GITHUB_OUTPUT
