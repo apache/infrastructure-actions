@@ -646,6 +646,9 @@ gradle/develocity-actions/maven-publish-build-scan:
     expires_at: 2027-02-14
   943a479a212bba581c53489a13a2dfe02973ece0:
     tag: v2.7
+    expires_at: 2027-03-08
+  884a7500a663acea401aa4a324b2b6aa361209fa:
+    tag: v2.8
 gradle/develocity-actions/setup-docker:
   f852d93dada312948b1ba533226c28e05d756866:
     tag: v2.4
@@ -700,6 +703,9 @@ gradle/develocity-actions/setup-python:
     expires_at: 2027-02-14
   943a479a212bba581c53489a13a2dfe02973ece0:
     tag: v2.7
+    expires_at: 2027-03-08
+  884a7500a663acea401aa4a324b2b6aa361209fa:
+    tag: v2.8
 hadolint/hadolint-action:
   06be81baf89a55ffd0e24b8f04a4185738dd3387:
     tag: v3.5.0
