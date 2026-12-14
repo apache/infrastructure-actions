@@ -223,7 +223,27 @@ graph LR
 Solid arrows (`==>`) are regeneration edges — the "source → generated" flows that keep `actions.yml`, `approved_patterns.yml` and the dependabot composite in sync. Thin arrows feed the pipeline with new content (human or Dependabot PRs, cron), and dotted arrows are observer jobs that verify rather than mutate. Bold labels are job names (rather than workflow filenames) — `update` lives in `update.yml`, `verify` in `verify_dependabot_action.yml` / `verify_manual_action.yml`, `remove_expired` in `remove_expired.yml`.
 
 > [!NOTE]
-> The 800/1000-entry cap on `approved_patterns.yml` is enforced as a step inside the `update` job. It runs after regeneration and before commit/push, so an over-cap state never lands on `main`. The push uses the `ALLOWLIST_WORKFLOW_TOKEN` PAT because `main` is a protected branch and the default `GITHUB_TOKEN` is blocked by branch protection (`GH006`); the PAT has bypass rights for this workflow's automated commit.
+> The 800/1000-entry cap on `approved_patterns.yml` is enforced as a step inside the `update` job. It runs after regeneration and before commit/push, so an over-cap state never lands on `main`. The push uses the `ALLOWLIST_WORKFLOW_TOKEN` secret because `main` is a protected branch and the default `GITHUB_TOKEN` is blocked by branch protection (`GH006`); see [The `ALLOWLIST_WORKFLOW_TOKEN` secret](#the-allowlist_workflow_token-secret) for what the token needs.
+
+#### The `ALLOWLIST_WORKFLOW_TOKEN` secret
+
+Three workflows push to this repository with the `ALLOWLIST_WORKFLOW_TOKEN` repository secret instead of the default `GITHUB_TOKEN`:
+
+| Workflow | What it pushes |
+|---|---|
+| `update.yml` (`update` job) | The regenerated `actions.yml`, `approved_patterns.yml` and dependabot composite, committed straight to `main`. |
+| `remove_expired.yml` (`remove_expired` job) | `actions.yml` and `approved_patterns.yml` without the expired entries, committed straight to `main`. |
+| `release-actions.yml` (`release` job) | The `<action>/vX.Y.Z` version tags, and the `<action>/vX` major tags, which it moves with a force-push. |
+
+So the token needs all of the following:
+
+- **An account with the Admin role on this repository.** The "Required checks" ruleset on `main` (in `.asf.yaml`) can be bypassed on a direct push only by the Admin role (`bypass_mode: always`); the Write role bypasses it only through a pull request. Write access alone makes the `update` and `remove_expired` pushes fail with `GH006: Protected branch update failed`.
+- **Write access to the repository contents**: the `public_repo` (or `repo`) scope for a classic personal access token, or "Contents: Read and write" for a fine-grained token. This covers the commits to `main` and the tag pushes, including the force-push of the major tags.
+- **A token of a real account (or GitHub App), not `GITHUB_TOKEN`.** Pushes made with `GITHUB_TOKEN` do not start other workflows, and the pipeline depends on them doing so: the `remove_expired` push to `main` is what starts the `update` job that regenerates the dependabot composite.
+
+It does not need the `workflow` scope (none of these pushes changes a file under `.github/workflows/`; the composite action lives under `.github/actions/`), nor any `user` or organization scope (the commit author's email falls back to the account's `noreply` address when the token cannot read it).
+
+When the token is revoked or expires, every one of these workflows fails at the `actions/checkout` step with `fatal: could not read Username for 'https://github.com': terminal prompts disabled`. Until it is replaced, merged allow-list changes do not reach `approved_patterns.yml`, expired entries stay, and no action releases are tagged. After replacing it, run `update.yml` once with `workflow_dispatch` to sync the waiting changes, and run `release-actions.yml` with `workflow_dispatch` for each action whose release was missed (its `action` input).
 
 ### Adding a New Action to the Allow List
 
