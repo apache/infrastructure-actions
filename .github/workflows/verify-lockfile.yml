@@ -20,15 +20,13 @@
 # Fails when .github/workflows/actions.lock is out of sync with the
 # onboarded workflows, or a locked pin no longer verifies upstream.
 #
-# Two workflows are deliberately not onboarded, so they are left out of
-# the list below (see README.md, "Workflow lockfile"):
-#   - check-for-transitive-failures.yml: its local composite lists every
-#     allowlisted action and is bumped by Dependabot, which does not
-#     regenerate the lockfile for composite actions.
-#   - pelican-action-test.yml: it runs the action from a second checkout
-#     (./self/pelican), which the lockfile cannot cover.
-# When adding a workflow, add it here and run the same command locally:
-#   gh actions-lock --no-narrow --migrate-local-actions <the list below>
+# Workflows that run this repository's own actions from the checkout (./)
+# are deliberately not onboarded, so they are left out of the list below
+# (see README.md, "Workflow lockfile"): check-for-transitive-failures.yml,
+# pelican-action-test.yml, stash-action-test.yml and website-comment-test.yml.
+# release-actions.yml refreshes the lockfile on every release with the same
+# list; keep the two lists in sync. To refresh it by hand:
+#   gh actions-lock --no-narrow <the list below>
 
 name: Verify workflow lockfile
 
@@ -71,10 +69,8 @@ jobs:
             .github/workflows/rat.yml
             .github/workflows/release-actions.yml
             .github/workflows/remove_expired.yml
-            .github/workflows/stash-action-test.yml
             .github/workflows/update.yml
             .github/workflows/verify-lockfile.yml
             .github/workflows/verify_dependabot_action.yml
             .github/workflows/verify_manual_action.yml
-            .github/workflows/website-comment-test.yml
             .github/workflows/zizmor.yml

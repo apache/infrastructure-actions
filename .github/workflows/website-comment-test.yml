@@ -57,7 +57,7 @@ jobs:
 
       - name: preview-annotate outputs the Astro plugin
         id: astro
-        uses: $/website-comment/preview-annotate
+        uses: ./website-comment/preview-annotate
         with:
           generator: astro
 
@@ -72,7 +72,7 @@ jobs:
           echo '<html><body><h1 data-preview-src="index.md:1">x</h1></body></html>' > "$RUNNER_TEMP/main-site/index.html"
 
       - name: preview-main-overlay injects the overlay in main mode
-        uses: $/website-comment/preview-main-overlay
+        uses: ./website-comment/preview-main-overlay
         with:
           path: ${{ runner.temp }}/main-site
           branch: main
@@ -85,7 +85,7 @@ jobs:
       - name: preview-publish does nothing outside its events
         id: gate
         continue-on-error: true
-        uses: $/website-comment/preview-publish
+        uses: ./website-comment/preview-publish
         with:
           site-name: example
 
@@ -103,7 +103,7 @@ jobs:
           echo '<html><body><pre><code>&lt;h1 data-preview-src="index.md:1"&gt;</code></pre><p>Stamp data-preview-src in preview builds.</p></body></html>' > "$RUNNER_TEMP/docs-site/index.html"
 
       - name: preview-annotate accepts escaped and prose mentions
-        uses: $/website-comment/preview-annotate
+        uses: ./website-comment/preview-annotate
         with:
           generator: none
           production-output: ${{ runner.temp }}/docs-site
@@ -116,7 +116,7 @@ jobs:
       - name: preview-annotate rejects it
         id: split
         continue-on-error: true
-        uses: $/website-comment/preview-annotate
+        uses: ./website-comment/preview-annotate
         with:
           generator: none
           production-output: ${{ runner.temp }}/split-site
@@ -130,7 +130,7 @@ jobs:
       - name: preview-annotate rejects an unknown generator
         id: unknown
         continue-on-error: true
-        uses: $/website-comment/preview-annotate
+        uses: ./website-comment/preview-annotate
         with:
           generator: gatsby
 
@@ -183,7 +183,7 @@ jobs:
         run: bundle exec jekyll build -s "$FIXTURE" -d "$RUNNER_TEMP/production"
 
       - name: preview-annotate installs the plugin
-        uses: $/website-comment/preview-annotate
+        uses: ./website-comment/preview-annotate
         with:
           generator: jekyll
           source: website-comment/adapters/jekyll/test/fixture
@@ -197,7 +197,7 @@ jobs:
       - name: preview-annotate rejects an annotated production build
         id: dirty
         continue-on-error: true
-        uses: $/website-comment/preview-annotate
+        uses: ./website-comment/preview-annotate
         with:
           generator: none
           production-output: ${{ runner.temp }}/preview
@@ -210,7 +210,7 @@ jobs:
 
       - name: preview-artifact packages the preview
         if: github.event_name == 'pull_request'
-        uses: $/website-comment/preview-artifact
+        uses: ./website-comment/preview-artifact
         with:
           path: ${{ runner.temp }}/preview
           retention-days: 1
