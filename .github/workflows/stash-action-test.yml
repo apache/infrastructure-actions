@@ -169,6 +169,23 @@ jobs:
       - shell: bash
         run: ls -laR intra
 
+      - name: Test intra-workflow stash (download-method gh)
+        uses: ./stash/restore
+        id: intra-gh
+        with:
+          key: test/stash-${{ matrix.os }}-${{ github.sha }}
+          path: intra-gh/stash/
+          download-method: gh
+
+      - name: Verify both download methods restore the same tree
+        shell: bash
+        run: |
+          [[ "${stash_hit}" == "true" ]] || { echo "Unexpected stash miss with download-method gh"; exit 1; }
+          [[ -f intra/stash/restore/action.yml ]] || { echo "Streamed stash is missing files"; exit 1; }
+          diff -r intra/stash intra-gh/stash
+        env:
+          stash_hit: "${{ steps.intra-gh.outputs.stash-hit }}"
+
       - name: Test inter-workflow stash lookup
         uses: ./stash/restore
         id: lookup-inter
