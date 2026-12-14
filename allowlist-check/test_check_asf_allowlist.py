@@ -27,6 +27,7 @@ from unittest.mock import patch
 import datetime
 
 from check_asf_allowlist import (
+    apply_lockfile,
     build_gh_pr_command,
     collect_action_refs,
     find_action_refs,
@@ -431,6 +432,147 @@ class TestBuildGhPrCommand(unittest.TestCase):
         )
         self.assertIn("curl -fsSL", script)
         self.assertIn("python3 -", script)
+
+
+APPROVED_SHA = "1c37ad07" + "0" * 32
+UNAPPROVED_SHA = "ae62891f" + "0" * 32
+NESTED_SHA = "59d89421" + "0" * 32
+
+
+class TestApplyLockfile(unittest.TestCase):
+    """Tests for resolving workflow refs through actions.lock."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.workflows = os.path.join(self.tmpdir, ".github", "workflows")
+        os.makedirs(self.workflows)
+        self.lockfile = os.path.join(self.workflows, "actions.lock")
+        self.ci = os.path.join(self.workflows, "ci.yml")
+        self.other = os.path.join(self.workflows, "other.yml")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir)
+
+    def _write_lock(self, content):
+        with open(self.lockfile, "w") as f:
+            f.write(textwrap.dedent(content))
+
+    def _standard_lock(self):
+        self._write_lock(
+            f"""\
+            version: 'v0.0.3'
+            workflows:
+                '.github/workflows/ci.yml':
+                    - 'astral-sh/setup-uv@v10.3.0'
+            dependencies:
+                'astral-sh/setup-uv@v10.3.0':
+                    ref: 'v10.3.0'
+                    commit: 'sha1-{APPROVED_SHA}'
+                    uses:
+                        - 'some/nested@{NESTED_SHA}'
+                'some/nested@{NESTED_SHA}':
+                    ref: 'v1.0.0'
+                    commit: 'sha1-{NESTED_SHA}'
+            """
+        )
+
+    def test_missing_lockfile_is_noop(self):
+        refs = {"astral-sh/setup-uv@v10.3.0": [self.ci]}
+        resolved, locked_from = apply_lockfile(refs, self.lockfile)
+        self.assertEqual(resolved, refs)
+        self.assertEqual(locked_from, {})
+
+    def test_locked_ref_resolves_to_commit(self):
+        self._standard_lock()
+        refs = {"astral-sh/setup-uv@v10.3.0": [self.ci]}
+        resolved, locked_from = apply_lockfile(refs, self.lockfile)
+        target = f"astral-sh/setup-uv@{APPROVED_SHA}"
+        self.assertEqual(resolved[target], [self.ci])
+        self.assertNotIn("astral-sh/setup-uv@v10.3.0", resolved)
+        self.assertEqual(locked_from[target], "astral-sh/setup-uv@v10.3.0")
+
+    def test_same_ref_in_unlocked_workflow_is_checked_as_written(self):
+        self._standard_lock()
+        refs = {"astral-sh/setup-uv@v10.3.0": [self.ci, self.other]}
+        resolved, _ = apply_lockfile(refs, self.lockfile)
+        self.assertEqual(resolved["astral-sh/setup-uv@v10.3.0"], [self.other])
+        self.assertEqual(resolved[f"astral-sh/setup-uv@{APPROVED_SHA}"], [self.ci])
+
+    def test_nested_dependencies_are_checked(self):
+        self._standard_lock()
+        resolved, _ = apply_lockfile({"astral-sh/setup-uv@v10.3.0": [self.ci]}, self.lockfile)
+        self.assertEqual(resolved[f"some/nested@{NESTED_SHA}"], [self.lockfile])
+
+    def test_malformed_commit_is_not_resolved(self):
+        self._write_lock(
+            """\
+            workflows:
+                '.github/workflows/ci.yml':
+                    - 'astral-sh/setup-uv@v10.3.0'
+            dependencies:
+                'astral-sh/setup-uv@v10.3.0':
+                    ref: 'v10.3.0'
+                    commit: 'not-a-sha!'
+            """
+        )
+        refs = {"astral-sh/setup-uv@v10.3.0": [self.ci]}
+        resolved, locked_from = apply_lockfile(refs, self.lockfile)
+        self.assertEqual(resolved, refs)
+        self.assertEqual(locked_from, {})
+
+    def _run_main(self, allowlist):
+        allowlist_path = os.path.join(self.tmpdir, "allowlist.yml")
+        with open(allowlist_path, "w") as f:
+            f.write("".join(f"- {entry}\n" for entry in allowlist))
+        with open(self.ci, "w") as f:
+            f.write(
+                textwrap.dedent(
+                    """\
+                    on: push
+                    jobs:
+                      build:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - uses: astral-sh/setup-uv@v10.3.0
+                    """
+                )
+            )
+        scan_glob = os.path.join(self.tmpdir, ".github/**/*.yml")
+        env = {"GITHUB_YAML_GLOB": scan_glob, "LOCKFILE_PATH": self.lockfile}
+        with (
+            patch.dict(os.environ, env),
+            patch("sys.argv", ["check_asf_allowlist.py", allowlist_path]),
+            patch("sys.stdout") as mock_stdout,
+        ):
+            try:
+                main()
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+        output = "".join(call.args[0] for call in mock_stdout.write.call_args_list)
+        return code, output
+
+    def test_main_passes_tag_locked_to_approved_commits(self):
+        self._standard_lock()
+        code, output = self._run_main(
+            [f"astral-sh/setup-uv@{APPROVED_SHA}", f"some/nested@{NESTED_SHA}"]
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn("locked from astral-sh/setup-uv@v10.3.0", output)
+
+    def test_main_fails_tag_locked_to_unapproved_commit(self):
+        self._standard_lock()
+        code, output = self._run_main(
+            [f"astral-sh/setup-uv@{UNAPPROVED_SHA}", f"some/nested@{NESTED_SHA}"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(f"astral-sh/setup-uv@{APPROVED_SHA} is not on the ASF allowlist", output)
+
+    def test_main_fails_unapproved_nested_dependency(self):
+        self._standard_lock()
+        code, output = self._run_main([f"astral-sh/setup-uv@{APPROVED_SHA}"])
+        self.assertEqual(code, 1)
+        self.assertIn(f"some/nested@{NESTED_SHA} is not on the ASF allowlist", output)
 
 
 class TestMainGhPrCommand(unittest.TestCase):
