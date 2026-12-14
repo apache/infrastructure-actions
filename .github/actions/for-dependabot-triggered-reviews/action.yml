@@ -173,7 +173,7 @@ runs:
       if: false
     - uses: gradle/develocity-actions/setup-maven@884a7500a663acea401aa4a324b2b6aa361209fa  # v2.8
       if: false
-    - uses: gradle/develocity-actions/setup-npm@943a479a212bba581c53489a13a2dfe02973ece0  # v2.7
+    - uses: gradle/develocity-actions/setup-npm@884a7500a663acea401aa4a324b2b6aa361209fa  # v2.8
       if: false
     - uses: gradle/develocity-actions/setup-python@943a479a212bba581c53489a13a2dfe02973ece0  # v2.7
       if: false
