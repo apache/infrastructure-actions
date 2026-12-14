@@ -41,7 +41,7 @@ jobs:
       - name: Run action
         continue-on-error: true
         id: fail
-        uses: ./stash/restore
+        uses: $/stash/restore
         with:
           path: ./stash 
           key: this-must-fail
@@ -81,7 +81,7 @@ jobs:
           chmod 755 stash/exec-check.sh
 
       - name: Test Save
-        uses: ./stash/save
+        uses: $/stash/save
         with:
           path: stash/
           # Create a unique key to test intra workflow artifacts.
@@ -95,7 +95,7 @@ jobs:
 
       - name: Test Overwrite
         id: test
-        uses: ./stash/save
+        uses: $/stash/save
         with:
           path: stash/
           # Create a unique key to test intra workflow artifacts.
@@ -120,7 +120,7 @@ jobs:
 
       - name: Check if inter-workflow stash exists
         id: stash
-        uses: ./stash/restore
+        uses: $/stash/restore
         with:
           key: test-stash-cross-${{ matrix.os }}
           path: test-stash
@@ -132,7 +132,7 @@ jobs:
 
       - name: Save cross-workflow Stash
         if: ${{ steps.stash.outputs.stash-hit == 'false' }}
-        uses: ./stash/save
+        uses: $/stash/save
         with:
           path: stash/
           key: test-stash-cross-${{ matrix.os }}
@@ -152,7 +152,7 @@ jobs:
           persist-credentials: false
 
       - name: Test intra-workflow stash lookup
-        uses: ./stash/restore
+        uses: $/stash/restore
         id: lookup-intra
         with:
           key: test/stash-${{ matrix.os }}-${{ github.sha }}
@@ -168,7 +168,7 @@ jobs:
           stash_hit: "${{ steps.lookup-intra.outputs.stash-hit }}"
 
       - name: Test intra-workflow stash
-        uses: ./stash/restore
+        uses: $/stash/restore
         with:
           key: test/stash-${{ matrix.os }}-${{ github.sha }}
           path: intra/stash/
@@ -177,7 +177,7 @@ jobs:
         run: ls -laR intra
 
       - name: Test intra-workflow stash (download-method gh)
-        uses: ./stash/restore
+        uses: $/stash/restore
         id: intra-gh
         with:
           key: test/stash-${{ matrix.os }}-${{ github.sha }}
@@ -200,7 +200,7 @@ jobs:
           stash_hit: "${{ steps.intra-gh.outputs.stash-hit }}"
 
       - name: Test inter-workflow stash lookup
-        uses: ./stash/restore
+        uses: $/stash/restore
         id: lookup-inter
         with:
           key: test-stash-cross-${{ matrix.os }}
@@ -216,7 +216,7 @@ jobs:
           stash_hit: "${{ steps.lookup-inter.outputs.stash-hit }}"
 
       - name: Test inter-workflow stash
-        uses: ./stash/restore
+        uses: $/stash/restore
         with:
           key: test-stash-cross-${{ matrix.os }}
           path: inter/stash/
@@ -225,7 +225,7 @@ jobs:
         run: ls -laR inter/
 
       - name: Lookup non-existent stash
-        uses: ./stash/restore
+        uses: $/stash/restore
         id: lookup-nonexistent
         with:
           key: this-should-fail
