@@ -114,6 +114,10 @@ jobs:
 
       # Refresh .github/workflows/actions.lock on every release, on the tip of
       # main, and commit it if it changed (see README.md, "Workflow lockfile").
+      # The push goes straight to main with ALLOWLIST_WORKFLOW_TOKEN, which
+      # only the allowlist-push environment holds; .asf.yaml restricts that
+      # environment to runs on main, so a branch or a dispatch from one cannot
+      # push. The refresh never moves an existing pin (no --relock).
       # The workflow list must match the one in verify-lockfile.yml.
       - name: Check out main for the lockfile refresh
         run: |
