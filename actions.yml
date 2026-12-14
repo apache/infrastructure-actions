@@ -658,6 +658,9 @@ gradle/develocity-actions/setup-docker:
     expires_at: 2027-02-14
   943a479a212bba581c53489a13a2dfe02973ece0:
     tag: v2.7
+    expires_at: 2027-03-08
+  884a7500a663acea401aa4a324b2b6aa361209fa:
+    tag: v2.8
 gradle/develocity-actions/setup-maven:
   4b276bd81fb55e2fcbae724c48699de57e2156eb:
     tag: v2.3

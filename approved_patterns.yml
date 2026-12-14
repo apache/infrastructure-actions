@@ -209,6 +209,7 @@
 - gradle/develocity-actions/setup-docker@9d8792ab22712b19790c2abce53e9ebb2694c312
 - gradle/develocity-actions/setup-docker@b8f7a85ff7bd4e08e804f3e5331e5c48b2e6eb17
 - gradle/develocity-actions/setup-docker@943a479a212bba581c53489a13a2dfe02973ece0
+- gradle/develocity-actions/setup-docker@884a7500a663acea401aa4a324b2b6aa361209fa
 - gradle/develocity-actions/setup-maven@4b276bd81fb55e2fcbae724c48699de57e2156eb
 - gradle/develocity-actions/setup-maven@f852d93dada312948b1ba533226c28e05d756866
 - gradle/develocity-actions/setup-maven@9d8792ab22712b19790c2abce53e9ebb2694c312
