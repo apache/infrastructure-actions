@@ -163,7 +163,7 @@ runs:
       if: false
     - uses: gradle/actions/dependency-submission@9de80aa3c95575db3e2f0b073e31fbed0151b9b6  # v6.5.0
       if: false
-    - uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6  # v6.5.0
+    - uses: gradle/actions/setup-gradle@5b381b84ae67cfd6bc638ca6a296a6683f72d9b1  # v6.5.0
       if: false
     - uses: gradle/actions/wrapper-validation@9de80aa3c95575db3e2f0b073e31fbed0151b9b6  # v6.5.0
       if: false
