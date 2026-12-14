@@ -51,6 +51,13 @@ def run_gh_download(run_id: str, name: str, dest: str, repo: str) -> int:
     ).returncode
 
 
+def clean_stash_dir(stash_dir: str) -> None:
+    """Remove ``stash_dir`` before a download, as the ``clean`` input asks."""
+    if os.path.isdir(stash_dir):
+        print(f"Removing existing stash directory: {stash_dir}")
+        shutil.rmtree(stash_dir, ignore_errors=True)
+
+
 def compute_backoff(attempt: int, base_delay: float, rand: Callable[[], float]) -> float:
     """Return the number of seconds to wait after a failed ``attempt``.
 
@@ -86,9 +93,8 @@ def download_stash(
     clean = env.get("CLEAN", "false").lower() == "true"
     github_output = env["GITHUB_OUTPUT"]
 
-    if clean and os.path.isdir(stash_dir):
-        print(f"Removing existing stash directory: {stash_dir}")
-        shutil.rmtree(stash_dir, ignore_errors=True)
+    if clean:
+        clean_stash_dir(stash_dir)
 
     download = "failed"
     for attempt in range(1, retry_count + 1):

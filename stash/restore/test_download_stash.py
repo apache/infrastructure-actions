@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from download_stash import MAX_RETRY_DELAY, compute_backoff, download_stash
+from download_stash import MAX_RETRY_DELAY, clean_stash_dir, compute_backoff, download_stash
 
 
 class FakeGh:
@@ -171,6 +171,15 @@ class TestDownloadStash(unittest.TestCase):
         gh = FakeGh([1, 1, 0])
         self.run_download_stash(self.env(RETRY_DELAY="8"), gh, rand=lambda: 0.25)
         self.assertEqual(self.sleep.waits, [2.0, 4.0])
+
+    def test_clean_stash_dir_removes_tree(self):
+        (self.stash_dir / "sub").mkdir()
+        (self.stash_dir / "sub" / "f").touch()
+        clean_stash_dir(str(self.stash_dir))
+        self.assertFalse(self.stash_dir.exists())
+
+    def test_clean_stash_dir_missing_is_noop(self):
+        clean_stash_dir(str(self.tmp / "does-not-exist"))
 
     def test_backoff_is_capped(self):
         self.assertEqual(compute_backoff(20, 5.0, lambda: 1.0), MAX_RETRY_DELAY)
