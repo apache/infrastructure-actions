@@ -63,6 +63,9 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-26.04
+    # The ALLOWLIST_WORKFLOW_TOKEN secret lives in the `allowlist-push`
+    # environment, which only runs on `main` (see .asf.yaml).
+    environment: allowlist-push
     permissions:
       contents: write
     steps:
@@ -72,7 +75,7 @@ jobs:
           # history + tags are needed to diff the pushed range and to find
           # the newest existing version tag per action.
           persist-credentials: true
-          token: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}  # zizmor: ignore[secrets-outside-env]
+          token: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -80,7 +83,7 @@ jobs:
 
       - name: Configure git identity
         env:
-          GH_TOKEN: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}  # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}
         run: |
           AUTHOR_NAME=$(gh api /user --jq '.login' 2>/dev/null || echo "asfgit")
           AUTHOR_EMAIL=$(gh api /user --jq '.email // "\(.login)@users.noreply.github.com"' 2>/dev/null || echo "asfgit@users.noreply.github.com")
@@ -89,7 +92,7 @@ jobs:
 
       - name: Release changed actions
         env:
-          GH_TOKEN: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}  # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}
           EVENT_NAME: ${{ github.event_name }}
           REPO: ${{ github.repository }}
           BEFORE: ${{ github.event.before }}

@@ -235,6 +235,8 @@ Three workflows push to this repository with the `ALLOWLIST_WORKFLOW_TOKEN` repo
 | `remove_expired.yml` (`remove_expired` job) | `actions.yml` and `approved_patterns.yml` without the expired entries, committed straight to `main`. |
 | `release-actions.yml` (`release` job) | The `<action>/vX.Y.Z` version tags, and the `<action>/vX` major tags, which it moves with a force-push. |
 
+The secret is an environment secret of the `allowlist-push` environment (defined in `.asf.yaml`), not a repository secret. The environment accepts only runs on `main`, so a workflow changed on another branch, or dispatched on one, cannot read the token. The three jobs above name the environment; the pull request runs of `update.yml` and `remove_expired.yml` commit nothing and run without it. Keep no repository-level secret of the same name: it would be readable from any branch again.
+
 So the token needs all of the following:
 
 - **An account with the Admin role on this repository.** The "Required checks" ruleset on `main` (in `.asf.yaml`) can be bypassed on a direct push only by the Admin role (`bypass_mode: always`); the Write role bypasses it only through a pull request. Write access alone makes the `update` and `remove_expired` pushes fail with `GH006: Protected branch update failed`.
