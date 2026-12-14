@@ -58,6 +58,11 @@ concurrency:
 jobs:
   update:
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64/tag=infra
+    # The ALLOWLIST_WORKFLOW_TOKEN secret lives in the `allowlist-push`
+    # environment, which only runs on `main` (see .asf.yaml). Pull request
+    # runs commit nothing, so they run without it and fall back to
+    # `github.token`.
+    environment: ${{ github.event_name != 'pull_request' && 'allowlist-push' || '' }}
     # `contents: write` is required on push/dispatch so the commit step
     # can push the regenerated files back to `main`. The workflow also
     # runs on `pull_request`, where GitHub automatically downgrades the
@@ -79,7 +84,7 @@ jobs:
           # `actions.yml`, composite, and `approved_patterns.yml` can
           # land. Fallback to `github.token` is only useful for PR/fork
           # runs, where the commit step is skipped anyway.
-          token: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }} # zizmor: ignore[secrets-outside-env]
+          token: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}
           # On push/dispatch, check out the current tip of main rather
           # than the trigger SHA. A queued run that started on an older
           # SHA would otherwise regenerate from stale inputs and either
@@ -139,7 +144,7 @@ jobs:
           # rights for this workflow's automated push. Without it, the
           # push fails with `GH006: Protected branch update failed` and
           # the regenerated files never land.
-          GH_TOKEN: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }} # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ secrets.ALLOWLIST_WORKFLOW_TOKEN || github.token }}
         run: |
           AUTHOR_NAME=$(gh api /user --jq '.login' 2>/dev/null || echo "asfgit")
           AUTHOR_EMAIL=$(gh api /user --jq '.email // "\(.login)@users.noreply.github.com"' 2>/dev/null || echo "asfgit@users.noreply.github.com")

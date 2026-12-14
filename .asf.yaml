@@ -79,6 +79,20 @@ github:
               # zizmor.yml
               - context: zizmor
 
+  environments:
+    # Holds the ALLOWLIST_WORKFLOW_TOKEN secret, which pushes to main past the
+    # "Required checks" ruleset and pushes the action release tags
+    # (update.yml, remove_expired.yml, release-actions.yml). Only runs on main
+    # can use it, so a workflow changed on another branch, or dispatched on
+    # one, cannot read the token. No reviewers: the jobs run unattended.
+    allowlist-push:
+      wait_timer: 0
+      deployment_branch_policy:
+        protected_branches: false
+        policies:
+          - name: main
+            type: branch
+
 notifications:
   commits: commits@infra.apache.org
   issues: issues@infra.apache.org
