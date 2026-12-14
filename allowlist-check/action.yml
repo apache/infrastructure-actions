@@ -36,6 +36,15 @@ inputs:
       only once a pin has actually expired.
     required: false
     default: "30"
+  lockfile:
+    description: >
+      Path to the workflow lockfile written by `gh actions-lock`. When it
+      exists, refs in locked workflows are checked by their locked commit,
+      as the runner enforces the allowlist, and every locked dependency
+      (including actions used by locked composite actions) is checked too.
+      A missing file is ignored.
+    required: false
+    default: ".github/workflows/actions.lock"
 
 runs:
   using: composite
@@ -74,3 +83,4 @@ runs:
       env:
         GITHUB_YAML_GLOB: ${{ inputs.scan-glob }}
         EXPIRY_WARNING_DAYS: ${{ inputs.expiry-warning-days }}
+        LOCKFILE_PATH: ${{ inputs.lockfile }}

@@ -28,6 +28,10 @@ this repository (../approved_patterns.yml relative to this script).
 The glob pattern for YAML files to scan can be overridden via the
 GITHUB_YAML_GLOB environment variable (default: .github/**/*.yml).
 
+If a workflow lockfile exists (LOCKFILE_PATH, default
+.github/workflows/actions.lock), refs in locked workflows and every locked
+dependency are checked by their locked commit, as the runner does.
+
 Exits with code 1 if any action ref is not allowlisted.
 """
 
@@ -53,6 +57,10 @@ DEFAULT_GITHUB_YAML_GLOB = ".github/**/*.yml"
 # docker://  — container actions pulled directly from a registry
 # $/         - local composite actions self-repository syntax, similar to ./ but recommended by GitHub
 SKIPPED_PREFIXES = ("./", "docker://", "$/")
+
+# Default location of the workflow lockfile written by `gh actions-lock`.
+# Overridable via the LOCKFILE_PATH environment variable.
+DEFAULT_LOCKFILE_PATH = ".github/workflows/actions.lock"
 
 # YAML key that references a GitHub Action
 USES_KEY = "uses"
@@ -112,6 +120,90 @@ def collect_action_refs(
                 continue
             action_refs.setdefault(ref, []).append(filepath)
     return action_refs
+
+
+def locked_commit(entry: Any) -> str | None:
+    """Return the commit SHA a lockfile dependency entry pins, or None.
+
+    Lockfile commits are written as ``<algorithm>-<hex>`` (``sha1-3d3c42e...``).
+    Anything that does not have that shape is treated as unlocked, so a
+    malformed entry fails the check instead of passing it.
+    """
+    if not isinstance(entry, dict):
+        return None
+    commit = entry.get("commit")
+    if not isinstance(commit, str):
+        return None
+    _, separator, digest = commit.partition("-")
+    if not separator or not digest or not all(c in "0123456789abcdef" for c in digest):
+        return None
+    return digest
+
+
+def apply_lockfile(
+    action_refs: dict[str, list[str]], lockfile_path: str
+) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """Resolve workflow refs through a `gh actions-lock` lockfile.
+
+    With a lockfile, the runner runs the locked commit instead of resolving
+    the ref in `uses:`, and the org allowlist is enforced against that commit.
+    So a ref like ``owner/action@v1`` in a locked workflow is checked as
+    ``owner/action@<locked sha>``. Refs in workflows the lockfile does not
+    cover, and files that are not workflows (composite ``action.yml``), are
+    checked as written, matching what the runner does.
+
+    Every dependency in the lockfile, including actions that locked composite
+    actions use in turn, is also checked by its locked commit: the runner
+    enforces the allowlist on those too.
+
+    Args:
+        action_refs: Mapping of each action ref to the files that use it.
+        lockfile_path: Path to ``actions.lock``. A missing file is a no-op.
+
+    Returns:
+        A tuple of the ref -> files mapping to check, and a mapping of each
+        resolved ref to the ref it was locked from, for display.
+    """
+    if not os.path.isfile(lockfile_path):
+        return action_refs, {}
+    try:
+        with open(lockfile_path) as f:
+            lock = ruyaml.YAML(typ="safe").load(f) or {}
+    except ruyaml.YAMLError as exc:
+        print(f"::error file={lockfile_path}::Failed to parse lockfile: {exc}")
+        sys.exit(1)
+    workflows = lock.get("workflows") or {}
+    dependencies = lock.get("dependencies") or {}
+    # Workflow keys are relative to the repository root, and the lockfile
+    # always lives at <root>/.github/workflows/actions.lock.
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(lockfile_path))))
+    locked_uses = {
+        os.path.normpath(os.path.join(repo_root, path)): set(uses or [])
+        for path, uses in workflows.items()
+    }
+
+    resolved: dict[str, list[str]] = {}
+    locked_from: dict[str, str] = {}
+    for ref, filepaths in action_refs.items():
+        for filepath in filepaths:
+            target = ref
+            if ref in locked_uses.get(os.path.normpath(os.path.abspath(filepath)), set()):
+                sha = locked_commit(dependencies.get(ref))
+                if sha:
+                    target = f"{ref.partition('@')[0]}@{sha}"
+                    locked_from[target] = ref
+            resolved.setdefault(target, []).append(filepath)
+
+    for key, entry in dependencies.items():
+        sha = locked_commit(entry)
+        if not isinstance(key, str) or not sha or key.startswith(SKIPPED_PREFIXES):
+            continue
+        target = f"{key.partition('@')[0]}@{sha}"
+        if target not in resolved:
+            resolved[target] = [lockfile_path]
+            if key != target:
+                locked_from[target] = key
+    return resolved, locked_from
 
 
 def load_allowlist(allowlist_path: str) -> list[str]:
@@ -358,6 +450,10 @@ def main():
     allowlist = load_allowlist(allowlist_path)
     scan_glob = os.environ.get("GITHUB_YAML_GLOB", DEFAULT_GITHUB_YAML_GLOB)
     action_refs = collect_action_refs(scan_glob)
+    lockfile_path = os.environ.get("LOCKFILE_PATH") or DEFAULT_LOCKFILE_PATH
+    action_refs, locked_from = apply_lockfile(action_refs, lockfile_path)
+    if locked_from:
+        print(f"Resolving locked refs through {lockfile_path}.")
 
     print(f"Checking {len(action_refs)} unique action ref(s) against the ASF allowlist:\n")
     violations = []
@@ -372,6 +468,8 @@ def main():
             reason = "NOT ON ALLOWLIST"
         status = "✅" if allowed else "❌"
         files_str = ", ".join(filepaths)
+        if action_ref in locked_from:
+            reason += f", locked from {locked_from[action_ref]}"
         print(f"  {status} {action_ref} — {reason}  ({files_str})")
         if not allowed:
             for filepath in filepaths:

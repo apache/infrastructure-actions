@@ -175,6 +175,17 @@ Tracking `@main` (as in the quick-start above) also works and always gives you
 the latest code, but it drifts from any pinned SHA and Zizmor will flag the
 unpinned ref. See [RELEASING.md](RELEASING.md) for how releases are cut.
 
+### Workflow lockfiles in ASF projects
+
+ASF projects may use GitHub's
+[workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles).
+The org allowlist is enforced against the **locked** commit, so a tag ref such as `owner/action@v1.2.3` runs only
+if `actions.lock` locks it to an approved SHA; a tag ref with no lockfile entry fails to start
+([#1405](https://github.com/apache/infrastructure-actions/issues/1405)). The
+[`allowlist-check`](allowlist-check/README.md#workflow-lockfiles) action reads the lockfile and checks the same
+thing at PR time. Hash-pinning in `uses:` remains the recommended form; zizmor 1.32 and later understand lockfiles,
+but its support is still marked experimental.
+
 ## Management of Organization-wide GitHub Actions Allow List
 
 As stated in the [ASF GitHub Actions Policy](https://infra.apache.org/github-actions-policy.html), GitHub Actions from external sources are blocked by default in all `apache/*` repositories. Only actions from the following namespaces are automatically allowed:

@@ -64,6 +64,7 @@ That's it — two steps. The `actions/checkout` step checks out your repo so `.g
 |---|---|---|---|
 | `scan-glob` | No | `.github/**/*.yml` | Glob pattern for YAML files to scan for action refs |
 | `expiry-warning-days` | No | `30` | Emit a non-failing warning when a workflow pins an allowlisted action whose approved version expires within this many days. Set to `0` to warn only once a pin has actually expired. |
+| `lockfile` | No | `.github/workflows/actions.lock` | Workflow lockfile written by `gh actions-lock`. When it exists, locked refs are checked by their locked commit; see [Workflow lockfiles](#workflow-lockfiles). |
 
 ### Custom scan glob
 
@@ -111,6 +112,23 @@ When all refs pass:
 ```
 All 15 unique action refs are on the ASF allowlist
 ```
+
+### Workflow lockfiles
+
+With a [workflow lockfile](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
+(`.github/workflows/actions.lock`, written by [`gh actions-lock`](https://github.com/github/gh-actions-lock)),
+the runner ignores what a ref like `owner/action@v1` currently points to and runs the commit recorded in the
+lockfile, and the ASF org allowlist is enforced against that commit. The check does the same:
+
+- A ref in a workflow the lockfile covers is checked as `owner/action@<locked sha>`, and the output names the ref
+  it was locked from.
+- A ref in a workflow the lockfile does not cover, or in a file that is not a workflow, is checked as written, so a
+  bare tag there still fails.
+- Every dependency in the lockfile is checked by its locked commit too, including actions that a locked composite
+  action uses. The runner enforces the allowlist on those as well, so this catches a transitive violation before
+  it becomes a startup failure.
+
+A lockfile entry whose commit is missing or malformed is not trusted: its ref is checked as written.
 
 ### Expiry warnings
 
