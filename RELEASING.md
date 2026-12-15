@@ -76,6 +76,9 @@ on every push to `main` that touches an action's files. The workflow runs
    existing `<prefix>/vX.Y.Z` tag (the first release seeds `v1.0.0`), creates
    the annotated tag and moves the `<prefix>/vN` major tag.
 
+After tagging, the same job refreshes `.github/workflows/actions.lock` on the tip of `main` and pushes a
+`Refresh workflow lockfile` commit when it changed; see the README's "Workflow lockfile" section.
+
 ### Tags only — no GitHub Releases
 
 A release here is **a pair of git tags and nothing else**. No GitHub Release
