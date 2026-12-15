@@ -137,34 +137,34 @@ jobs:
           GH_TOKEN: "${{ github.token }}"
         run: gh api -q '.rate' rate_limit
 
-      # upload-artifact's overwrite deletes the artifact it can find by name;
-      # one created a second earlier may not be listed yet, and the upload
-      # then fails with 409 Conflict. Wait until the first stash is listed.
-      - name: Wait for the stash to be listed
-        shell: bash
-        env:
-          GH_TOKEN: "${{ github.token }}"
-          REPO: "${{ github.repository }}"
-          RUN_ID: "${{ github.run_id }}"
-          STASH_ID: "${{ steps.save.outputs.stash-id }}"
-        run: |
-          for i in $(seq 1 30); do
-            if gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
-                --jq '.artifacts[].id' | grep -qx "${STASH_ID}"; then
-              echo "Stash ${STASH_ID} is listed after ${i} check(s)."
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error ::Stash ${STASH_ID} was not listed after 60s"
-          exit 1
-
+      # upload-artifact's overwrite deletes the artifact its own lookup finds
+      # by name. That lookup can miss an artifact finalized ~2s earlier, even
+      # when the REST API already lists it, and the upload then fails with
+      # 409 Conflict (seen on macOS and Ubuntu). So the first overwrite may
+      # fail; a broken overwrite fails the retry as well.
       - name: Test Overwrite
-        id: test
+        id: overwrite
+        continue-on-error: true
         uses: ./stash/save
         with:
           path: stash/
           # Create a unique key to test intra workflow artifacts.
+          key: test/stash-${{ matrix.os }}-${{ github.sha }}
+          retention-days: '1'
+
+      - name: Wait before retrying the overwrite
+        if: steps.overwrite.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::warning ::First overwrite failed (artifact lookup lag); retrying in 15s."
+          sleep 15
+
+      - name: Retry Overwrite
+        id: overwrite-retry
+        if: steps.overwrite.outcome == 'failure'
+        uses: ./stash/save
+        with:
+          path: stash/
           key: test/stash-${{ matrix.os }}-${{ github.sha }}
           retention-days: '1'
 
@@ -176,11 +176,16 @@ jobs:
       - name: Check Output
         shell: bash
         env:
-          ID: ${{ steps.test.outputs.stash-id }}
-          URL: ${{ steps.test.outputs.stash-url }}
+          ID: ${{ steps.overwrite.outputs.stash-id || steps.overwrite-retry.outputs.stash-id }}
+          URL: ${{ steps.overwrite.outputs.stash-url || steps.overwrite-retry.outputs.stash-url }}
+          FIRST_ID: ${{ steps.save.outputs.stash-id }}
         run: |
           if [ -z "$ID" -o -z "$URL" ]; then
             echo "Output empty"
+            exit 1
+          fi
+          if [ "$ID" == "$FIRST_ID" ]; then
+            echo "Overwrite did not replace stash ${FIRST_ID}"
             exit 1
           fi
 
