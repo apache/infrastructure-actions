@@ -14,10 +14,10 @@
 name: Test Stash Action
 
 on:
+  # No path filter on PRs: the `stash` job below is a required check, and a
+  # required check that never starts would block a PR forever. The `scope`
+  # job decides whether the tests are needed.
   pull_request:
-    paths:
-      - ".github/workflows/stash-action-test.yml"
-      - "stash/**"
   push:
     branches:
       - main
@@ -29,8 +29,49 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: "does this change touch stash?"
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      # A file list the API may have cut short (it stops at 3000) is tested,
+      # not skipped. Pushes only get here through the paths filter above.
+      - name: Check changed files
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          hits="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate \
+            --jq '[.[] | (.filename, (.previous_filename // empty))
+                   | select(startswith("stash/") or . == ".github/workflows/stash-action-test.yml")]
+                  | length' | awk '{s += $1} END {print s + 0}')"
+          listed="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate --jq '.[] | 1' | wc -l)"
+          changed="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.changed_files')"
+          if [ "${listed}" -lt "${changed}" ] || [ "${changed}" -ge 3000 ]; then
+            echo "The file list may be incomplete (${listed} of ${changed}); testing to be safe."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "${hits}" -gt 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No stash changes; nothing to test."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test-deps:
     name: "check for dependencies"
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
     runs-on: ubuntu-26.04
     container: quay.io/centos/centos:stream8
     steps:
@@ -54,6 +95,8 @@ jobs:
 
   test-save:
     name: "stash/save on ${{ matrix.os }}"
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -261,3 +304,39 @@ jobs:
           [[ "${stash_hit}" == "false" ]] || { echo "Unexpected stash hit"; exit 1; }
         env:
           stash_hit: "${{ steps.lookup-nonexistent.outputs.stash-hit }}"
+
+  # The one check the "Required checks" ruleset in .asf.yaml names for the
+  # stash tests; the matrix job names change with the runner list. It runs
+  # always and fails closed: a skipped job would pass a required check, so
+  # skipped tests pass only when scope succeeded and said there was nothing
+  # to test.
+  stash:
+    name: stash
+    if: always()
+    needs: [scope, test-deps, test-save, test-restore]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check the stash test results
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          RUN: ${{ needs.scope.outputs.run }}
+          RESULTS: >-
+            ${{ needs.test-deps.result }}
+            ${{ needs.test-save.result }}
+            ${{ needs.test-restore.result }}
+        run: |
+          if [ "${SCOPE}" != "success" ]; then
+            echo "::error ::The scope check did not succeed (${SCOPE})."
+            exit 1
+          fi
+          if [ "${RUN}" != "true" ]; then
+            echo "No stash changes; nothing to test."
+            exit 0
+          fi
+          for r in ${RESULTS}; do
+            if [ "${r}" != "success" ]; then
+              echo "::error ::Stash tests did not all succeed: ${RESULTS}"
+              exit 1
+            fi
+          done
+          echo "All stash tests passed."
