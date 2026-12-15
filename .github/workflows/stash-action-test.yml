@@ -81,6 +81,7 @@ jobs:
           chmod 755 stash/exec-check.sh
 
       - name: Test Save
+        id: save
         uses: ./stash/save
         with:
           path: stash/
@@ -92,6 +93,28 @@ jobs:
         env:
           GH_TOKEN: "${{ github.token }}"
         run: gh api -q '.rate' rate_limit
+
+      # upload-artifact's overwrite deletes the artifact it can find by name;
+      # one created a second earlier may not be listed yet, and the upload
+      # then fails with 409 Conflict. Wait until the first stash is listed.
+      - name: Wait for the stash to be listed
+        shell: bash
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPO: "${{ github.repository }}"
+          RUN_ID: "${{ github.run_id }}"
+          STASH_ID: "${{ steps.save.outputs.stash-id }}"
+        run: |
+          for i in $(seq 1 30); do
+            if gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
+                --jq '.artifacts[].id' | grep -qx "${STASH_ID}"; then
+              echo "Stash ${STASH_ID} is listed after ${i} check(s)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error ::Stash ${STASH_ID} was not listed after 60s"
+          exit 1
 
       - name: Test Overwrite
         id: test
