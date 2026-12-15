@@ -78,6 +78,9 @@ github:
               - context: rat
               # zizmor.yml
               - context: zizmor
+              # stash-action-test.yml: runs the stash tests when a PR touches
+              # stash/ and passes at once otherwise.
+              - context: stash
 
   environments:
     # Holds the ALLOWLIST_WORKFLOW_TOKEN secret, which pushes to main past the
