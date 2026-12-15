@@ -78,12 +78,6 @@ astral-sh/setup-uv:
   # the canary has been red since v7.0.0 expired on 2026-06-27. Upstream main
   # already moved to v10.1.0 (helm/chart-testing-action#223) but has cut no
   # release yet (helm/chart-testing-action#220). Drop once a release lands.
-  eb1897b8dc4b5d5bfe39a428a8f2304605e0983c:
-    tag: v7.0.0
-    expires_at: 2026-12-14
-  bec219d24cd3e171d82865faccec33120bb574f4:
-    tag: v10.1.0
-    expires_at: 2026-12-14
   c18668ad3cf93ea998bef934396af7bb5c839dc7:
     tag: v10.2.0
     expires_at: 2027-01-03
@@ -105,9 +99,6 @@ awalsh128/cache-apt-pkgs-action:
   '*':
     keep: true
 aws-actions/configure-aws-credentials:
-  cbe3b392738ccf3f987d68400dafcf4b0624a56c:
-    tag: v6.2.4
-    expires_at: 2026-12-09
   e1253824e5c10ff9df46874f81ed3ec929e19cfd:
     tag: v6.3.0
     expires_at: 2027-02-19
@@ -147,9 +138,6 @@ bazel-contrib/setup-bazel:
   f34d6a05eae3c24acab7fa54587492daeaeffdab:
     tag: 0.19.2
 benchmark-action/github-action-benchmark:
-  52576c92bccf6ac60c8223ec7eb2565637cae9ba:
-    tag: v1.22.1
-    expires_at: 2026-12-09
   4322e5726e6334590d251fc4f92bec0efafc45dc:
     tag: v1.22.2
 betahuhn/repo-file-sync-action:
@@ -189,9 +177,6 @@ burrunan/gradle-cache-action:
   '*':
     keep: true
 carabiner-dev/actions/ampel/verify:
-  32587e82f960d49b36101e8c45d1956e511965d3:
-    tag: v1.2.9
-    expires_at: 2026-12-09
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -201,16 +186,6 @@ carabiner-dev/actions/ampel/verify:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/ampel:
-  32587e82f960d49b36101e8c45d1956e511965d3:
-    tag: v1.2.9
-    expires_at: 2026-12-09
-  # transitive: sbt/setup-sbt v1.5.11 (6158cb09) pins ampel/verify @ v1.2.9
-  # (32587e82), which pins this ref; it in turn pins download-and-verify
-  # @ 2fec8bd8 -> ampel-bootstrap @ 16009dca, extended to the same date.
-  # Verified carabiner release-bot commit.
-  d6d91c5c88723021a8798392cb9780c89ff6fdad:
-    tag: v1.2.7
-    expires_at: 2026-12-09
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -220,12 +195,6 @@ carabiner-dev/actions/install/ampel:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/ampel-bootstrap:
-  16009dca48ac369882d4333f1d15d7cd3a4ded31:
-    expires_at: 2026-12-09
-  b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0:
-    expires_at: 2026-12-09
-  1de052702eb39872464f14270b996785a039a48a:
-    expires_at: 2026-12-09
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -235,9 +204,6 @@ carabiner-dev/actions/install/ampel-bootstrap:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/bnd:
-  32587e82f960d49b36101e8c45d1956e511965d3:
-    tag: v1.2.9
-    expires_at: 2026-12-09
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -247,12 +213,6 @@ carabiner-dev/actions/install/bnd:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/download-and-verify:
-  2fec8bd8e1dcfdea26080648070b4827f1fa0584:
-    expires_at: 2026-12-09
-  b7c2f0562b2dd69f0d9db12c2eff7cc6bac653d0:
-    expires_at: 2026-12-09
-  1de052702eb39872464f14270b996785a039a48a:
-    expires_at: 2026-12-09
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -366,9 +326,6 @@ coursier/cache-action:
 coursier/setup-action:
   '*':
     keep: true
-  9b7939bf01fd1185ce2babe16135168361bf2c62:
-    tag: v3.0.2
-    expires_at: 2026-12-11
   3174df5c784a0c8724f06b7924b849551c40c39e:
     tag: v3.0.3
     expires_at: 2026-12-27
@@ -413,9 +370,6 @@ dawidd6/action-download-artifact:
   '*':
     keep: true
 dawidd6/action-send-mail:
-  94de994a9f6fffee200243214e17002e2920bb59:
-    tag: v18
-    expires_at: 2026-12-09
   67ce3558d613188179559c61d3565140cf389968:
     tag: v22
     expires_at: 2027-01-16
@@ -437,18 +391,12 @@ dlang-community/setup-dlang:
   '*':
     keep: true
 docker/bake-action:
-  d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b:
-    tag: v7.3.0
-    expires_at: 2026-12-09
   018cb6412ab401ebaa809aa5f85966b74628600f:
     tag: v7.4.0
     expires_at: 2027-01-09
   59cb1203cd42bcefd40a1b6d73b589e48c86040e:
     tag: v7.5.0
 docker/build-push-action:
-  53b7df96c91f9c12dcc8a07bcb9ccacbed38856a:
-    tag: v7.3.0
-    expires_at: 2026-12-09
   c3c9e263c25d99ce0380d002d59b67737d91b0dc:
     tag: v7.4.0
 docker/login-action:
@@ -464,15 +412,9 @@ docker/metadata-action:
   dc802804100637a589fabce1cb79ff13a1411302:
     tag: v6.2.0
 docker/setup-buildx-action:
-  37fe631027851001ddb9b187196cc803df7f5f0e:
-    tag: v4.3.0
-    expires_at: 2026-12-09
   f87e5991a6d7451dcb8d9637bfbc97413f497069:
     tag: v4.4.1
 docker/setup-qemu-action:
-  1f40c72289eff860ee54a304f1438e3cff362e0a:
-    tag: v4.3.0
-    expires_at: 2026-12-09
   99012661954931238ded8c8b007157a8430204e1:
     tag: v4.4.0
 docker://jekyll/jekyll:
@@ -924,9 +866,6 @@ lhotari/sandboxed-trivy-action:
   f01374b6cc3bf7264ab238293e94f6db7ada6dd0:
     tag: v1.0.2
 loadingalias/cargo-rail-action:
-  e706767c343acb6a2ab1917f243b1616ae9eb05b:
-    tag: v10.0.0
-    expires_at: 2026-12-13
   4a8df181e4f340a164190cf092c9f9239b20edab:
     tag: v10.0.1
     expires_at: 2026-12-27
@@ -1013,9 +952,6 @@ oracle-actions/setup-java:
   '*':
     keep: true
 orhun/git-cliff-action:
-  3d96a18cc4ec17e9dc69ddcc424ccafaf1f78ce2:
-    tag: v4.9.0
-    expires_at: 2026-12-12
   a9a95522b26fe6403f7bb24031f21fb573d0f5ff:
     tag: v4.9.1
 ossf/scorecard-action:
@@ -1233,9 +1169,6 @@ softprops/action-gh-release:
   '*':
     keep: true
 SonarSource/sonarqube-scan-action:
-  22918119ff8e1ca75a623e15c8296b6ea4fbe28f:
-    tag: v8.2.1
-    expires_at: 2026-12-11
   ba9859eae8dd6bd29e412f25ddbbef3d032000f4:
     tag: v8.2.2
     expires_at: 2026-12-27
@@ -1254,9 +1187,6 @@ SonarSource/sonarqube-scan-action:
   70bad232163b09d998ea0707ee80c0ec80798c16:
     tag: v8.5.1
 SonarSource/sonarqube-scan-action/install-build-wrapper:
-  22918119ff8e1ca75a623e15c8296b6ea4fbe28f:
-    tag: v8.2.1
-    expires_at: 2026-12-11
   ba9859eae8dd6bd29e412f25ddbbef3d032000f4:
     tag: v8.2.2
     expires_at: 2026-12-27
