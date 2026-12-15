@@ -54,7 +54,8 @@ inputs:
     description: >
       How the stash artifact is downloaded. `stream` (the default) uses
       `actions/download-artifact`, which unzips while downloading, so the zip
-      is never written to disk, and verifies the artifact digest. `gh` uses
+      is never written to disk, and verifies the artifact digest; executable
+      bits are re-applied afterwards from the zip's central directory. `gh` uses
       `gh run download`, which saves the whole zip first and then extracts it;
       only this method uses `retry-count` and `retry-delay`.
     default: "stream"
@@ -213,6 +214,24 @@ runs:
         github-token: ${{ inputs.token }}
         path: ${{ steps.mung.outputs.stash_path }}
 
+    - name: Restore File Modes (stream)
+      # download-artifact unzips while streaming and never sees the zip's
+      # central directory, where Unix modes live; re-apply executable bits.
+      if: steps.stream.outcome == 'success' && runner.os != 'Windows'
+      id: modes
+      continue-on-error: ${{ inputs.fail-on-download != 'true' }}
+      shell: python3 {0}
+      env:
+        PYTHONPATH: "${{ github.action_path }}"
+        GH_TOKEN: "${{ inputs.token }}"
+        REPO: "${{ github.repository }}"
+        STASH_ID: "${{ steps.check-stash.outputs.stash_id }}"
+        STASH_DIR: "${{ steps.mung.outputs.stash_path }}"
+      run: |
+        import os, sys
+        import restore_modes
+        sys.exit(restore_modes.restore_modes(os.environ))
+
     - name: Download Stash (gh)
       shell: python3 {0}
       if: steps.check-stash.outputs.stash_found != 'false' && inputs.lookup-only != 'true' && inputs.download-method == 'gh'
@@ -240,7 +259,7 @@ runs:
       run: |
         if [[ "${lookup_only}" == "true" ]] && [[ "${stash_found}" == "true" ]]; then
           echo "stash-hit=true" >> $GITHUB_OUTPUT
-        elif [ "${gh_download}" == "success" ] || [ "${stream_outcome}" == "success" ]; then
+        elif [ "${gh_download}" == "success" ] || { [ "${stream_outcome}" == "success" ] && [ "${modes_outcome}" != "failure" ]; }; then
           echo "stash-hit=true" >> $GITHUB_OUTPUT
         else
           echo "stash-hit=false" >> $GITHUB_OUTPUT
@@ -251,3 +270,4 @@ runs:
         stash_found: "${{ steps.check-stash.outputs.stash_found }}"
         gh_download: "${{ steps.download.outputs.download }}"
         stream_outcome: "${{ steps.stream.outcome }}"
+        modes_outcome: "${{ steps.modes.outcome }}"

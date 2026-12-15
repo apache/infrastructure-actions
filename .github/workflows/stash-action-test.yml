@@ -72,6 +72,13 @@ jobs:
           cd stash/restore
           python3 test_get_stash.py
           python3 test_download_stash.py
+          python3 test_restore_modes.py
+
+      - name: Add an executable file to the stash
+        shell: bash
+        run: |
+          printf '#!/bin/sh\necho ok\n' > stash/exec-check.sh
+          chmod 755 stash/exec-check.sh
 
       - name: Test Save
         uses: ./stash/save
@@ -183,6 +190,12 @@ jobs:
           [[ "${stash_hit}" == "true" ]] || { echo "Unexpected stash miss with download-method gh"; exit 1; }
           [[ -f intra/stash/restore/action.yml ]] || { echo "Streamed stash is missing files"; exit 1; }
           diff -r intra/stash intra-gh/stash
+          # diff -r ignores file modes; check the executable bit survives both methods.
+          if [[ "${RUNNER_OS}" != "Windows" ]]; then
+            for d in intra intra-gh; do
+              [[ -x "$d/stash/exec-check.sh" ]] || { echo "$d lost the executable bit"; ls -l "$d/stash"; exit 1; }
+            done
+          fi
         env:
           stash_hit: "${{ steps.intra-gh.outputs.stash-hit }}"
 
