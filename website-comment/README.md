@@ -310,7 +310,9 @@ stamped ancestor of the marked region, so partial coverage is fine.
   up to date (published / waiting on a build / refused / retired, and no
   preview with [`paths`](#previews-for-site-changes-only)), and posts a
   new *Preview updated* comment on each publish, since an edit notifies nobody.
-  Every preview comment leads with the preview URL.
+  Once a preview has been published, every preview comment leads with its
+  URL. Until then no comment links it: the staging host serves nothing for
+  the pull request yet, so the link first appears with the published preview.
 - **Disarm it.** Remove the label. The preview is retired on the next run.
 - **Review on it.** The page shows a banner naming the pull request, so a
   forwarded link is never mistaken for the live site. Press `c`, or pick
