@@ -1099,9 +1099,6 @@ rustsec/*:
   '*':
     keep: true
 sbt/setup-sbt:
-  82da71df4e122282484a99a8d70096bc2369dbd8:
-    tag: v1.5.9
-    expires_at: 2026-12-16
   ce95da69b39609ea153bad087708da5f37366897:
     tag: v1.5.10
     expires_at: 2026-12-18
