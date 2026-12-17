@@ -281,6 +281,40 @@ diff --git a/actions.yml b/actions.yml
         assert extract_action_refs_from_diff(diff) == []
         assert extract_unattributed_hashes_from_diff(diff) == []
 
+    def test_added_line_looking_like_a_file_header_is_content(self):
+        # ``++ b/docs/x.yml:`` is a valid top-level YAML key; added to
+        # actions.yml it shows as ``+++ b/docs/x.yml:``.  It must not be read
+        # as a switch to another file that hides the unattributed hash after it.
+        diff = (
+            "diff --git a/actions.yml b/actions.yml\n"
+            "--- a/actions.yml\n"
+            "+++ b/actions.yml\n"
+            "@@ -1,2 +1,4 @@\n"
+            " some-org/some-action:\n"
+            "+++ b/docs/x.yml:\n"
+            "+  " + NEW_SHA + ":\n"
+            "   " + "a" * 40 + ":\n"
+        )
+        assert extract_action_refs_from_diff(diff) == []
+        assert extract_unattributed_hashes_from_diff(diff) == ["+  " + NEW_SHA + ":"]
+
+    def test_removed_key_between_key_and_hash_is_skipped(self):
+        # git aligned #1035's diff so a removed key sits between the key and
+        # the added hash; on the new side the hash follows its own key.
+        assert extract_action_refs_from_diff(PR_1035_DIFF) == [
+            "actions-cool/check-user-permission@c21884f3dda18dafc2f8b402fe807ccc9ec1aa5e"
+        ]
+        assert extract_unattributed_hashes_from_diff(PR_1035_DIFF) == []
+
+    def test_hunk_without_key_context_is_reported(self):
+        # The hunk starts inside 1Password/load-secrets-action/configure, and
+        # git leaves the hunk header empty for keys starting with a digit, so
+        # the diff alone does not say which action the hash belongs to.
+        assert extract_action_refs_from_diff(SYNC_9462538D_DIFF) == []
+        assert extract_unattributed_hashes_from_diff(SYNC_9462538D_DIFF) == [
+            "+  e544b780808654ba8ceba5fb2fe2897103d92ff4:"
+        ]
+
     def test_unattributed_hash_outside_actions_yml_is_not_reported(self):
         diff = (
             "diff --git a/docs/example.yml b/docs/example.yml\n"
@@ -310,6 +344,46 @@ diff --git a/actions.yml b/actions.yml
      tag: v2.0.3
  al-cheb/configure-pagefile-action:
    9b6da52fb72a3c6147c1aad2df22d8d905681adc:
+"""
+
+# actions.yml diff of apache/infrastructure-actions#1035 (commit 7d8cabba).
+PR_1035_DIFF = """\
+diff --git a/actions.yml b/actions.yml
+--- a/actions.yml
++++ b/actions.yml
+@@ -34,13 +34,8 @@
+   3a12b0ab99d9cd590a3e9b5a90ea017210ed9556:
+     tag: v4.0.1
+ actions-cool/check-user-permission:
+-  '*':
+-    keep: true
+-actions-cool/issues-helper:
+-  '*':
+-    keep: true
+-actions-cool/maintain-one-comment:
+-  '*':
++  c21884f3dda18dafc2f8b402fe807ccc9ec1aa5e:
++    tag: v2.4.0
+     keep: true
+ addnab/docker-run-action:
+   4f65fabd2431ebc8d299f8e5a018d79a769ae185:
+"""
+
+# actions.yml diff of the sync commit 9462538d.
+SYNC_9462538D_DIFF = """\
+diff --git a/actions.yml b/actions.yml
+--- a/actions.yml
++++ b/actions.yml
+@@ -39,6 +39,9 @@
+     expires_at: 2026-10-19
+   eb2efd0703da22a93c467f2d1ffbb6826c11e19c:
+     tag: v4.1.1
++    expires_at: 2026-10-28
++  e544b780808654ba8ceba5fb2fe2897103d92ff4:
++    tag: v5.0.0
+ actions-cool/check-user-permission:
+   c21884f3dda18dafc2f8b402fe807ccc9ec1aa5e:
+     tag: v2.4.0
 """
 
 # The same file with a ``'*'`` entry replaced by a commit.
@@ -376,6 +450,16 @@ class TestExtractPatternEntriesFromDiff:
     def test_same_shape_in_another_file_is_ignored(self):
         diff = PR_1585_DIFF.replace("approved_patterns.yml", "docs/example.yml")
         assert extract_pattern_entries_from_diff(diff) == _EMPTY
+
+    def test_added_line_looking_like_a_file_header_hides_nothing(self):
+        # An added ``++ b/docs/x.yml`` line in approved_patterns.yml shows as
+        # ``+++ b/docs/x.yml`` but is content: the entry after it is still read.
+        diff = PR_1585_DIFF.replace(
+            "+- DigitalPebble/aspen@v1", "+++ b/docs/x.yml\n+- DigitalPebble/aspen@v1"
+        ).replace("+155,7 @@", "+155,8 @@")
+        found = extract_pattern_entries_from_diff(diff)
+        assert "DigitalPebble/aspen@v1" in found["unpinned"]
+        assert "++ b/docs/x.yml" in found["unparsed"]
 
     def test_removed_entry_is_ignored(self):
         diff = PR_1585_DIFF.replace("+- DigitalPebble/aspen@v1", "-- DigitalPebble/aspen@v1")

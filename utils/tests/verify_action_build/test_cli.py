@@ -23,7 +23,7 @@ import pytest
 
 from verify_action_build.cli import main
 
-from .test_pr_extraction import IN_PLACE_DIFF, NEW_SHA, PR_1585_DIFF
+from .test_pr_extraction import IN_PLACE_DIFF, NEW_SHA, PR_1585_DIFF, SYNC_9462538D_DIFF
 from .test_security import _stderr_text
 
 
@@ -150,10 +150,9 @@ class TestMain:
         assert verified == ["advanced-security/dismiss-alerts@" + NEW_SHA]
 
     def test_from_pr_unattributed_hash_fails(self, capsys):
-        diff = IN_PLACE_DIFF.replace(" advanced-security/dismiss-alerts:\n", "-advanced-security/dismiss-alerts:\n")
-        assert self._run_from_pr(diff) == 1
+        assert self._run_from_pr(SYNC_9462538D_DIFF) == 1
         out = _stderr_text(capsys)
-        assert NEW_SHA in out
+        assert "e544b780808654ba8ceba5fb2fe2897103d92ff4" in out
         assert "cannot be verified" in out
         assert "nothing to verify" not in out
 
