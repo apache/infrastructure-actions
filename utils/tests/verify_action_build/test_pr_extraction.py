@@ -16,9 +16,15 @@
 # specific language governing permissions and limitations
 # under the License.
 #
+import re
+
+import pytest
+
 from verify_action_build.pr_extraction import (
     extract_action_refs_from_diff,
     extract_pattern_entries_from_diff,
+    DiffParseError,
+    extract_action_refs_from_pr,
     extract_unattributed_hashes_from_diff,
 )
 
@@ -233,10 +239,10 @@ diff --git a/actions.yml b/actions.yml
         # no header context, the key from the previous hunk must not leak
         # — it would silently reattribute additions to the wrong action.
         diff = """\
-@@ -1,3 +1,4 @@ actions/checkout:
+@@ -1,2 +1,2 @@ actions/checkout:
    abc123def456789012345678901234567890abcd:
      tag: v4
-@@ -50,2 +52,3 @@
+@@ -50,0 +52,2 @@
 +  def456789012345678901234567890abcd123456:
 +    tag: v1.0.0
 """
@@ -314,6 +320,55 @@ diff --git a/actions.yml b/actions.yml
         assert extract_unattributed_hashes_from_diff(SYNC_9462538D_DIFF) == [
             "+  e544b780808654ba8ceba5fb2fe2897103d92ff4:"
         ]
+
+    def test_unicode_line_separators_do_not_split_a_line(self):
+        # git splits diffs on "\\n" only.  splitlines() would also split the
+        # comment below at each "\\x85", see three extra context lines, run
+        # out of the hunk's counts early and read the added "++ b/docs/x.yml:"
+        # key as a file header, hiding the hash after it.
+        diff = (
+            "diff --git a/actions.yml b/actions.yml\n"
+            "--- a/actions.yml\n"
+            "+++ b/actions.yml\n"
+            "@@ -1,2 +1,5 @@\n"
+            " some-org/some-action:\n"
+            "+  # a\x85b\x85c\x85d\n"
+            "+++ b/docs/x.yml:\n"
+            "+  " + NEW_SHA + ":\n"
+            "   " + "a" * 40 + ":\n"
+        )
+        assert extract_unattributed_hashes_from_diff(diff) == ["+  " + NEW_SHA + ":"]
+
+    def test_hunk_longer_than_its_header_is_rejected(self):
+        diff = IN_PLACE_DIFF.replace("@@ -44,7 +44,7 @@", "@@ -44,5 +44,5 @@")
+        with pytest.raises(DiffParseError):
+            extract_action_refs_from_diff(diff)
+
+    def test_hunk_shorter_than_its_header_is_rejected(self):
+        diff = IN_PLACE_DIFF + IN_PLACE_DIFF.split("\n@@", 1)[0] + "\n"
+        diff = diff.replace("@@ -44,7 +44,7 @@", "@@ -44,9 +44,9 @@")
+        with pytest.raises(DiffParseError):
+            extract_action_refs_from_diff(diff)
+
+    def test_crlf_diff_is_read(self):
+        assert extract_action_refs_from_diff(IN_PLACE_DIFF.replace("\n", "\r\n")) == [
+            "advanced-security/dismiss-alerts@" + NEW_SHA
+        ]
+
+    def test_pr_extraction_skips_what_it_cannot_trust(self):
+        class FakeGitHub:
+            def __init__(self, diff):
+                self.diff = diff
+
+            def get_pr_diff(self, number):
+                return self.diff
+
+        assert extract_action_refs_from_pr(1, gh=FakeGitHub(IN_PLACE_DIFF)) == [
+            "advanced-security/dismiss-alerts@" + NEW_SHA
+        ]
+        assert extract_action_refs_from_pr(1, gh=FakeGitHub(SYNC_9462538D_DIFF)) == []
+        broken = IN_PLACE_DIFF.replace("@@ -44,7 +44,7 @@", "@@ -44,5 +44,5 @@")
+        assert extract_action_refs_from_pr(1, gh=FakeGitHub(broken)) == []
 
     def test_unattributed_hash_outside_actions_yml_is_not_reported(self):
         diff = (
@@ -405,6 +460,23 @@ diff --git a/actions.yml b/actions.yml
 """
 
 
+def _recount(diff: str) -> str:
+    """Rewrite a one-hunk diff's ``@@`` counts to match its body after an edit."""
+    head, _, body = diff.partition("\n@@ ")
+    header, _, rest = body.partition("\n")
+    lines = rest.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    old = sum(1 for line in lines if not line.startswith("+"))
+    new = sum(1 for line in lines if not line.startswith("-"))
+    starts = re.match(r"-(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)", header)
+    assert starts, header
+    return (
+        f"{head}\n@@ -{starts.group(1)},{old} +{starts.group(2)},{new} @@{starts.group(3)}\n"
+        + "\n".join(lines) + "\n"
+    )
+
+
 # apache/infrastructure-actions#1585, verbatim: a new action added straight to
 # the generated approved_patterns.yml, pinned to a moving tag.  `verify`
 # reported "No added action references ... nothing to verify" and passed.
@@ -440,9 +512,9 @@ class TestExtractPatternEntriesFromDiff:
         assert extract_action_refs_from_diff(diff) == [f"DigitalPebble/aspen@{sha}"]
 
     def test_wildcard_and_branch_are_told_apart(self):
-        diff = PR_1585_DIFF.replace(
+        diff = _recount(PR_1585_DIFF.replace(
             "+- DigitalPebble/aspen@v1", "+- some-org/tool@*\n+- other-org/tool/sub@main"
-        )
+        ))
         found = extract_pattern_entries_from_diff(diff)
         assert found["wildcard"] == ["some-org/tool@*"]
         assert found["unpinned"] == ["other-org/tool/sub@main"]
@@ -454,35 +526,35 @@ class TestExtractPatternEntriesFromDiff:
     def test_added_line_looking_like_a_file_header_hides_nothing(self):
         # An added ``++ b/docs/x.yml`` line in approved_patterns.yml shows as
         # ``+++ b/docs/x.yml`` but is content: the entry after it is still read.
-        diff = PR_1585_DIFF.replace(
+        diff = _recount(PR_1585_DIFF.replace(
             "+- DigitalPebble/aspen@v1", "+++ b/docs/x.yml\n+- DigitalPebble/aspen@v1"
-        ).replace("+155,7 @@", "+155,8 @@")
+        ))
         found = extract_pattern_entries_from_diff(diff)
         assert "DigitalPebble/aspen@v1" in found["unpinned"]
         assert "++ b/docs/x.yml" in found["unparsed"]
 
     def test_removed_entry_is_ignored(self):
-        diff = PR_1585_DIFF.replace("+- DigitalPebble/aspen@v1", "-- DigitalPebble/aspen@v1")
+        diff = _recount(PR_1585_DIFF.replace("+- DigitalPebble/aspen@v1", "-- DigitalPebble/aspen@v1"))
         assert extract_pattern_entries_from_diff(diff) == _EMPTY
 
     def test_trailing_comment_indent_and_quotes_still_classify(self):
         """Shapes valid YAML allows must not slip a tag pin past the check."""
-        diff = PR_1585_DIFF.replace(
+        diff = _recount(PR_1585_DIFF.replace(
             "+- DigitalPebble/aspen@v1",
             "+- DigitalPebble/aspen@v1  # carbon estimates\n"
             "+  - 'other-org/tool@main'\n"
             '+- "third-org/tool@*"',
-        )
+        ))
         found = extract_pattern_entries_from_diff(diff)
         assert found["unpinned"] == ["DigitalPebble/aspen@v1", "other-org/tool@main"]
         assert found["wildcard"] == ["third-org/tool@*"]
         assert found["unparsed"] == []
 
     def test_unrecognised_added_line_fails_closed(self):
-        diff = PR_1585_DIFF.replace(
+        diff = _recount(PR_1585_DIFF.replace(
             "+- DigitalPebble/aspen@v1",
             "+[DigitalPebble/aspen@v1]\n+- 'mismatched/quote@v1\"\n+# a comment\n+",
-        )
+        ))
         found = extract_pattern_entries_from_diff(diff)
         assert found["unparsed"] == ["[DigitalPebble/aspen@v1]", "- 'mismatched/quote@v1\""]
         assert found["unpinned"] == []

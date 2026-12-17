@@ -38,7 +38,14 @@ def extract_action_refs_from_pr(pr_number: int, gh: GitHubClient | None = None) 
     if not diff_text:
         return []
 
-    return extract_action_refs_from_diff(diff_text)
+    try:
+        if extract_unattributed_hashes_from_diff(diff_text):
+            return []
+        return extract_action_refs_from_diff(diff_text)
+    except DiffParseError:
+        # Nothing from a diff that does not add up is trusted: the caller
+        # reports the PR as not extractable and skips it.
+        return []
 
 
 PATTERNS_FILE = "approved_patterns.yml"
@@ -55,6 +62,31 @@ _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 
 
+class DiffParseError(ValueError):
+    """The diff's structure does not add up, so nothing read from it is trusted."""
+
+
+# Lines git may print between ``diff --git`` and the first ``@@`` of a file.
+_FILE_HEADER_PREFIXES = (
+    "--- ", "index ", "new file mode", "deleted file mode", "old mode", "new mode",
+    "similarity index", "dissimilarity index", "rename from", "rename to",
+    "copy from", "copy to", "Binary files",
+)
+
+
+def _diff_lines(diff_text: str) -> list[str]:
+    """Split a diff the way git writes it: on ``\\n`` only.
+
+    ``str.splitlines()`` also breaks on ``\\x85``, ``\\u2028``, form feeds and
+    others, which a PR can put inside one actions.yml line to make the
+    reader see more lines than the hunk header counts.
+    """
+    lines = diff_text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
 def _iter_diff(diff_text: str):
     """Yield ``(file, kind, line)`` for each line of a unified diff.
 
@@ -63,12 +95,19 @@ def _iter_diff(diff_text: str):
     Inside a hunk, lines are counted against the header's old and new line
     counts, so an added line that itself starts with ``++ `` (shown as
     ``+++ ...``) or ``@@`` stays content: it cannot fake a switch to another
-    file and hide what follows from the checks.  Lines outside any hunk that
-    are not file headers (bare snippets, as in the tests) count as content.
+    file and hide what follows from the checks.
+
+    Once a ``diff`` line has been read, the stream must add up: file headers
+    only between ``diff`` and the first ``@@``, and every other line inside a
+    hunk's counts.  Anything else raises :class:`DiffParseError`, and the
+    callers fail closed.  Bare snippets with no ``diff`` line (as in the
+    tests) are read leniently, every non-header line counting as content.
     """
     current_file: str | None = None
+    seen_file = False
+    in_header = False
     old_left = new_left = 0
-    for line in diff_text.splitlines():
+    for line in _diff_lines(diff_text):
         if old_left > 0 or new_left > 0:
             if line.startswith("\\"):  # "\ No newline at end of file"
                 continue
@@ -76,28 +115,46 @@ def _iter_diff(diff_text: str):
                 old_left -= 1
             elif line.startswith("+"):
                 new_left -= 1
-            else:
+            elif line.startswith(" ") or line == "":
                 old_left -= 1
                 new_left -= 1
+            else:
+                raise DiffParseError(f"unexpected line inside a hunk: {line!r}")
+            if old_left < 0 or new_left < 0:
+                raise DiffParseError(f"hunk is longer than its header says: {line!r}")
             yield current_file, "content", line
             continue
         hunk = _HUNK_RE.match(line)
         if hunk:
+            in_header = False
             old_left = int(hunk.group(1)) if hunk.group(1) is not None else 1
             new_left = int(hunk.group(2)) if hunk.group(2) is not None else 1
             yield current_file, "hunk", line
             continue
+        if line.startswith("diff "):
+            seen_file = in_header = True
+            current_file = None
+            yield current_file, "header", line
+            continue
+        if seen_file:
+            if in_header and line.startswith("+++ "):
+                path = line[4:].strip()
+                current_file = path[2:] if path.startswith("b/") else path
+                yield current_file, "header", line
+                continue
+            if in_header and line.startswith(_FILE_HEADER_PREFIXES):
+                yield current_file, "header", line
+                continue
+            if not in_header and line.startswith("\\"):
+                continue
+            raise DiffParseError(f"line outside any hunk: {line!r}")
+        # A bare snippet, before any ``diff`` line.
         if line.startswith("+++ "):
             path = line[4:].strip()
             current_file = path[2:] if path.startswith("b/") else path
             yield current_file, "header", line
             continue
-        if line.startswith("diff "):
-            current_file = None
-            yield current_file, "header", line
-            continue
-        if line.startswith(("---", "+++", "index ", "new file mode", "deleted file mode",
-                            "old mode", "new mode", "similarity index", "rename ", "Binary files")):
+        if line.startswith(("---", "+++")):
             yield current_file, "header", line
             continue
         yield current_file, "content", line

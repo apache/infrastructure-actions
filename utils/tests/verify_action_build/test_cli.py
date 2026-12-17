@@ -156,6 +156,13 @@ class TestMain:
         assert "cannot be verified" in out
         assert "nothing to verify" not in out
 
+    def test_from_pr_unparseable_diff_fails(self, capsys):
+        diff = IN_PLACE_DIFF.replace("@@ -44,7 +44,7 @@", "@@ -44,5 +44,5 @@")
+        assert self._run_from_pr(diff) == 1
+        out = _stderr_text(capsys)
+        assert "could not be parsed" in out
+        assert "nothing to verify" not in out
+
     def test_from_pr_when_diff_fetch_fails_errors(self):
         with mock.patch("sys.argv", ["verify-action-build", "--from-pr", "999"]):
             with mock.patch("shutil.which", return_value="/usr/bin/docker"):

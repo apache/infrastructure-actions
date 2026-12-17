@@ -30,6 +30,7 @@ from .dependabot import check_dependabot_prs
 from .github_client import GitHubClient, gh_auth_token
 from .pr_extraction import (
     PATTERNS_FILE,
+    DiffParseError,
     extract_action_refs_from_diff,
     extract_pattern_entries_from_diff,
     extract_unattributed_hashes_from_diff,
@@ -150,8 +151,16 @@ def main() -> None:
         if diff_text is None:
             console.print(f"[red]Error:[/red] could not fetch diff for PR #{args.from_pr}")
             _exit(1)
-        action_refs = extract_action_refs_from_diff(diff_text)
-        patterns = extract_pattern_entries_from_diff(diff_text)
+        try:
+            action_refs = extract_action_refs_from_diff(diff_text)
+            patterns = extract_pattern_entries_from_diff(diff_text)
+            unattributed = extract_unattributed_hashes_from_diff(diff_text)
+        except DiffParseError as error:
+            console.print(
+                f"[red]Error:[/red] the diff of PR #{args.from_pr} could not be parsed "
+                f"({error}), so nothing in it can be verified."
+            )
+            _exit(1)
         for entry in patterns["wildcard"]:
             console.print(
                 f"  [yellow]Note:[/yellow] PR #{args.from_pr} adds the wildcard entry "
@@ -176,7 +185,6 @@ def main() -> None:
                 "and its `tag:`), and leave the generated file to the sync."
             )
             _exit(1)
-        unattributed = extract_unattributed_hashes_from_diff(diff_text)
         if unattributed:
             for content in unattributed:
                 console.print(
