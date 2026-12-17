@@ -114,6 +114,7 @@
 - commit-check/commit-check-action@b42dca628bf1212c292cfb18a13dcf9bef2ce6e2
 - commit-check/commit-check-action@f3e6e36243a52a4aff049d37212705bcde938cf4
 - commit-check/commit-check-action@e2c84788bce53cc2a2cc758ef23f023c8b4a3ba4
+- commit-check/commit-check-action@15adc23891163b25e861e05966fdbe20366a3067
 - conda-incubator/setup-miniconda@*
 - container-tools/kind-action@*
 - coursier/cache-action@95e5b1029b6b86e7bac033ee44a0697d8a527d2d
