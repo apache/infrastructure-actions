@@ -314,6 +314,7 @@
 - matlab-actions/run-tests@214a16e600ef2c705a4b2dd6c0794dc6957682a9
 - matlab-actions/run-tests@27b07901ca84415a3e054326b7e34b9ffb6b6517
 - matlab-actions/run-tests@b6a4715302cdd59e8556d9f84ef101edca696f13
+- matlab-actions/run-tests@8ab5568e6cc4a7b38dfedb9b9cbbcbeeb75889d0
 - matlab-actions/setup-matlab@f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d
 - matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17
 - matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c

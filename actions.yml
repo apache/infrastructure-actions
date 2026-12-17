@@ -912,6 +912,9 @@ matlab-actions/run-tests:
     expires_at: 2027-03-08
   b6a4715302cdd59e8556d9f84ef101edca696f13:
     tag: v3.5.0
+    expires_at: 2027-03-11
+  8ab5568e6cc4a7b38dfedb9b9cbbcbeeb75889d0:
+    tag: v3.5.1
 matlab-actions/setup-matlab:
   f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d:
     tag: v3.1.0
