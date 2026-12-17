@@ -1,0 +1,76 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+
+# Fails when .github/workflows/actions.lock is out of sync with the
+# onboarded workflows, or a locked pin no longer verifies upstream.
+#
+# Workflows that run this repository's own actions from the checkout (./)
+# are deliberately not onboarded, so they are left out of the list below
+# (see README.md, "Workflow lockfile"): check-for-transitive-failures.yml,
+# pelican-action-test.yml, stash-action-test.yml and website-comment-test.yml.
+# release-actions.yml refreshes the lockfile on every release with the same
+# list; keep the two lists in sync. To refresh it by hand:
+#   gh actions-lock --no-narrow <the list below>
+
+name: Verify workflow lockfile
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "**/action.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/**"
+      - "**/action.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-lockfile:
+    name: verify-lockfile
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038  # verify/v0.5.1
+        with:
+          args: |
+            --verify
+            .github/workflows/allowlist_approval_status.yml
+            .github/workflows/allowlist_approval.yml
+            .github/workflows/check_action_tags.yml
+            .github/workflows/check-project-actions.yml
+            .github/workflows/codeql-analysis.yml
+            .github/workflows/fork-ci-test.yml
+            .github/workflows/linting.yml
+            .github/workflows/pre-commit.yml
+            .github/workflows/pytest.yml
+            .github/workflows/rat.yml
+            .github/workflows/release-actions.yml
+            .github/workflows/remove_expired.yml
+            .github/workflows/update.yml
+            .github/workflows/verify-lockfile.yml
+            .github/workflows/verify_dependabot_action.yml
+            .github/workflows/verify_manual_action.yml
+            .github/workflows/zizmor.yml

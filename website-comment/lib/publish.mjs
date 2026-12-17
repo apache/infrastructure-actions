@@ -253,13 +253,13 @@ export async function run({
           const record = armedRecord(await arm(pull.number, { removed }));
           labelled = true;
           if (only === pull.number) {
-            await gh.createComment(pull.number, `${armedBody(pull.number, dispatchedBy, label)}\n\n${record}`);
+            await gh.createComment(pull.number, `${armedBody(dispatchedBy, label)}\n\n${record}`);
           } else if (!isBotAuthored(pull)) {
             // Into the explainer, edited in place: an edit notifies nobody.
             await gh.upsertComment(pull.number, HOWTO_MARKER, `${howtoBody(label)}\n\n${record}`);
             howtoWritten = true;
           } else {
-            await gh.createComment(pull.number, `${armedByCommandBody(pull.number, label)}\n\n${record}`);
+            await gh.createComment(pull.number, `${armedByCommandBody(label)}\n\n${record}`);
           }
         }
         armedHere = true;
@@ -493,7 +493,7 @@ async function publishOne({
 
   const builds = await gh.successfulBuilds(headSha);
   if (!builds.length) {
-    await setStatus(waitingBody(pr, headSha));
+    await setStatus(waitingBody(pr, headSha, [], publishedSha));
     return false;
   }
 
@@ -551,20 +551,20 @@ async function publishOne({
     // an artifact skipped as known.
     const reason = refusal ?? (skippedKnown ? refusalIn(status, headSha) : null);
     if (reason) {
-      await setStatus(refusedBody(pr, reason, headSha, passedOver));
+      await setStatus(refusedBody(pr, reason, headSha, passedOver, publishedSha));
     } else if (howto === "with-preview-artifact" && (await uploadedNone(gh, builds))) {
       // The builds succeeded and chose not to upload, because the pull request
       // changes none of the site's paths. "Waiting on a build" would promise a
       // preview that is not coming.
       await setStatus(noPreviewBody(pr, headSha, publishedSha));
     } else {
-      await setStatus(waitingBody(pr, headSha, passedOver));
+      await setStatus(waitingBody(pr, headSha, passedOver, publishedSha));
     }
     return false;
   }
 
   try {
-    return await publishArtifact({ gh, git, repo, pr, headSha, artifact, setStatus });
+    return await publishArtifact({ gh, git, repo, pr, headSha, artifact, setStatus, publishedSha });
   } finally {
     await artifact.cleanup?.();
   }
@@ -605,8 +605,8 @@ async function repairComments({ gh, pr, headSha, comments, publisher }) {
 }
 
 /** Screen and push an artifact already matched to this PR's head. */
-async function publishArtifact({ gh, git, repo, pr, headSha, artifact, setStatus }) {
-  const refuse = (reason) => setStatus(refusedBody(pr, reason, headSha, [artifact.artifactId]));
+async function publishArtifact({ gh, git, repo, pr, headSha, artifact, setStatus, publishedSha = null }) {
+  const refuse = (reason) => setStatus(refusedBody(pr, reason, headSha, [artifact.artifactId], publishedSha));
   if (!artifact.dir) {
     await refuse("artifact had no extracted directory");
     return false;
@@ -659,9 +659,16 @@ async function publishArtifact({ gh, git, repo, pr, headSha, artifact, setStatus
 // Re-exported for the tests and any caller that imported it from here.
 export { injectOverlay };
 
-// Every preview comment leads with the preview URL on its own line, so it is
-// one click away whatever the comment is about.
+// Every preview comment with a live preview behind it leads with the preview
+// URL on its own line, so it is one click away whatever the comment is about.
 const urlLine = (pr) => `**Preview:** ${previewUrl(pr)}`;
+
+// The URL for a comment written while no new preview has gone out: only when
+// an earlier one is still being served. Before the first publish the staging
+// host serves nothing for this PR, and a link that does not resolve is worse
+// than none. The URL is posted with the preview, once it is published.
+const liveLine = (pr, publishedSha) =>
+  publishedSha ? `${urlLine(pr)} (still showing \`${publishedSha.slice(0, 7)}\`)\n\n` : "";
 
 const publishedBody = (pr, sha) =>
   `### Preview published\n\n${urlLine(pr)}\n\nBuilt from \`${sha.slice(0, 7)}\`. ` +
@@ -671,16 +678,13 @@ const announceBody = (pr, sha) =>
   `### Preview updated to \`${sha.slice(0, 7)}\`\n\n${urlLine(pr)}\n\n` +
   `Staging usually serves it within a few minutes.`;
 
-const waitingBody = (pr, sha, artifactIds = []) =>
-  `### Preview waiting on a build\n\n${urlLine(pr)}\n\nNo successful build for \`${sha.slice(0, 7)}\` yet. ` +
+const waitingBody = (pr, sha, artifactIds = [], publishedSha = null) =>
+  `### Preview waiting on a build\n\n${liveLine(pr, publishedSha)}No successful build for \`${sha.slice(0, 7)}\` yet. ` +
   `The preview publishes as soon as the build goes green.` +
   (artifactIds.length ? `\n\n${passedOverTag(sha, artifactIds)}` : "");
 
-// No URL line when nothing was ever published: like the explainer, a link that
-// does not resolve is worse than none.
 const noPreviewBody = (pr, sha, publishedSha) =>
-  `### No preview for this pull request\n\n` +
-  (publishedSha ? `${urlLine(pr)} (still showing \`${publishedSha.slice(0, 7)}\`)\n\n` : "") +
+  `### No preview for this pull request\n\n${liveLine(pr, publishedSha)}` +
   `The build of \`${sha.slice(0, 7)}\` succeeded but uploaded no preview: this pull request ` +
   `changes none of the files the site is built from, so there is nothing new to see. ` +
   `It stays armed, and publishes on its own if a later push changes the site.`;
@@ -701,23 +705,27 @@ const refusalIn = (body, sha) => {
   const line = (body.split("\n").find((l) => l.startsWith(`${refusedFor(sha)}: `)) ?? "");
   return line ? line.slice(refusedFor(sha).length + 2) : null;
 };
-const refusedBody = (pr, reason, sha, artifactIds = []) =>
-  `${REFUSED_HEADING}\n\n${urlLine(pr)} (unchanged)\n\n` +
+const refusedBody = (pr, reason, sha, artifactIds = [], publishedSha = null) =>
+  `${REFUSED_HEADING}\n\n${liveLine(pr, publishedSha)}` +
   `${refusedFor(sha)}: ${String(reason).slice(0, 200)}\n\n${passedOverTag(sha, artifactIds)}`;
 
 const retiredBody = (pr) =>
   `### Preview retired\n\nThe preview for this pull request is no longer published. ` +
   `${previewUrl(pr)} now serves a notice instead.`;
 
-const armedBody = (pr, by, label) =>
-  `### Preview armed by manual dispatch\n\n${urlLine(pr)}\n\n` +
+// The arming comments carry no URL: they go out before anything is published,
+// and the publish that follows posts the link.
+const armedBody = (by, label) =>
+  `### Preview armed by manual dispatch\n\n` +
   (by ? `@${by} armed this preview by dispatching the workflow.` : `This preview was armed by manual dispatch.`) +
-  ` The \`${label}\` label now tracks this PR's head commit; remove the label to retire the preview.`;
+  ` The \`${label}\` label now tracks this PR's head commit; remove the label to retire the preview.` +
+  ` The preview's link is posted here once it is published.`;
 
 // A bot-authored PR has no explainer to carry the arming record.
-const armedByCommandBody = (pr, label) =>
-  `### Preview armed\n\n${urlLine(pr)}\n\nA committer armed this preview with \`/show-preview\`. ` +
-  `The \`${label}\` label now tracks this PR's head commit; remove the label to retire the preview.`;
+const armedByCommandBody = (label) =>
+  `### Preview armed\n\nA committer armed this preview with \`/show-preview\`. ` +
+  `The \`${label}\` label now tracks this PR's head commit; remove the label to retire the preview. ` +
+  `The preview's link is posted here once it is published.`;
 
 // No URL here: the PR has no preview yet, and a link that does not resolve is
 // worse than none. The URL is posted with the preview, once it is published.

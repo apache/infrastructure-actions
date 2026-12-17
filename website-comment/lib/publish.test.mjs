@@ -587,7 +587,7 @@ function countingFetcher(byRun) {
 
 const refusedStatus = (sha, ids) =>
   bot(
-    `### Preview could not be published\n\n**Preview:** https://magpie-pr5.staged.apache.org/ (unchanged)\n\n` +
+    `### Preview could not be published\n\n` +
       `The build artifact for \`${sha.slice(0, 7)}\` was refused: 1 symlink entry\n\n` +
       `<!-- asf-preview-passed-over ${sha.slice(0, 7)}: ${ids} -->\n\n<!-- asf-preview-status -->`,
   );
@@ -662,7 +662,7 @@ test("another PR's build of a shared head commit is not a refusal of this one", 
 
 test("an unchanged status comment is not rewritten", async () => {
   const waiting =
-    "### Preview waiting on a build\n\n**Preview:** https://magpie-pr5.staged.apache.org/\n\n" +
+    "### Preview waiting on a build\n\n" +
     `No successful build for \`${SHA.slice(0, 7)}\` yet. The preview publishes as soon as the build goes green.`;
   const f = fakes({ openPulls: [pull(5)], comments: { 5: [armCmd(), bot(`${waiting}\n\n<!-- asf-preview-status -->`)] }, hasBuild: false });
   await go(f);
@@ -1177,17 +1177,54 @@ test("deletes this repository's head branch once its pull request has closed", a
   assert.deepEqual(f.deletedAt, [SHA], "deleted only while its tip is the one judged stale");
 });
 
-test("every status comment leads with the preview URL", async () => {
-  const url = /\*\*Preview:\*\* https:\/\/magpie-pr5\.staged\.apache\.org\//;
+test("no comment links the preview before one has been published", async () => {
+  const url = /staged\.apache\.org/;
 
   const waiting = fakes({ openPulls: [pull(5)], comments: { 5: [armCmd()] }, hasBuild: false });
   await go(waiting);
-  assert.match(waiting.posted.at(-1).body, url);
+  assert.match(waiting.posted.at(-1).body, /waiting on a build/);
+  assert.doesNotMatch(waiting.posted.at(-1).body, url);
 
   const dir = await artifactDir({ withSymlink: true });
   const refused = fakes({ openPulls: [pull(5)], comments: { 5: [armCmd()] } });
   await go(refused, { fetchArtifact: async () => ({ dir, meta: { pr: 5, headSha: SHA } }) });
+  assert.match(refused.posted.at(-1).body, /could not be published/);
+  assert.doesNotMatch(refused.posted.at(-1).body, url);
+
+  // Armed by dispatch and by command on a bot's PR, with no build yet: the
+  // arming comments go out before anything is published.
+  const dispatched = fakes({ openPulls: [pull(5)], hasBuild: false });
+  await go(dispatched, { only: 5, dispatchedBy: "maintainer" });
+  const armedNote = dispatched.created.find((c) => /armed by manual dispatch/.test(c.body));
+  assert.ok(armedNote, "the dispatch is recorded");
+  assert.doesNotMatch(armedNote.body, url);
+
+  const botPull = { ...pull(5), user: { login: "dependabot[bot]", type: "Bot" } };
+  const command = fakes({ openPulls: [botPull], comments: { 5: [armCmd()] }, hasBuild: false });
+  await go(command);
+  const armedByCommand = command.created.find((c) => /^### Preview armed\n/.test(c.body));
+  assert.ok(armedByCommand, "the command is recorded");
+  assert.doesNotMatch(armedByCommand.body, url);
+  for (const c of [...command.posted, ...command.created]) assert.doesNotMatch(c.body, url);
+});
+
+test("once a preview is published, every status comment leads with its URL", async () => {
+  const url = /\*\*Preview:\*\* https:\/\/magpie-pr5\.staged\.apache\.org\//;
+  const live = {
+    branches: ["preview/pr5-staging"],
+    headMessages: { "preview/pr5-staging": "Publish preview for #5 (abcdef1)" },
+  };
+
+  const waiting = fakes({ openPulls: [pull(5)], comments: { 5: [armCmd()] }, hasBuild: false, ...live });
+  await go(waiting);
+  assert.match(waiting.posted.at(-1).body, url);
+  assert.match(waiting.posted.at(-1).body, /still showing `abcdef1`/);
+
+  const dir = await artifactDir({ withSymlink: true });
+  const refused = fakes({ openPulls: [pull(5)], comments: { 5: [armCmd()] }, ...live });
+  await go(refused, { fetchArtifact: async () => ({ dir, meta: { pr: 5, headSha: SHA } }) });
   assert.match(refused.posted.at(-1).body, url);
+  assert.match(refused.posted.at(-1).body, /still showing `abcdef1`/);
 
   const ok = fakes({ openPulls: [pull(5)], comments: { 5: [armCmd()] } });
   const okDir = await artifactDir();

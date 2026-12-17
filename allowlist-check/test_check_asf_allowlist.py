@@ -603,6 +603,10 @@ class TestMainGhPrCommand(unittest.TestCase):
         self.allowlist_path = os.path.join(self.tmpdir, "allowlist.yml")
         with open(self.allowlist_path, "w") as f:
             f.write("")
+        # The fixture repo's own lockfile path, which does not exist: without
+        # it, main() reads the default relative path and picks up this repo's
+        # real .github/workflows/actions.lock.
+        self.lockfile = os.path.join(self.github_dir, "actions.lock")
 
     def tearDown(self):
         shutil.rmtree(self.tmpdir)
@@ -611,7 +615,7 @@ class TestMainGhPrCommand(unittest.TestCase):
     def test_main_prints_pr_command(self):
         scan_glob = os.path.join(self.tmpdir, ".github/**/*.yml")
         with (
-            patch.dict(os.environ, {"GITHUB_YAML_GLOB": scan_glob}),
+            patch.dict(os.environ, {"GITHUB_YAML_GLOB": scan_glob, "LOCKFILE_PATH": self.lockfile}),
             patch("sys.argv", ["check_asf_allowlist.py", self.allowlist_path]),
             patch("sys.stdout") as mock_stdout,
             self.assertRaises(SystemExit) as cm,
@@ -631,7 +635,7 @@ class TestMainGhPrCommand(unittest.TestCase):
     def test_main_prints_verbose_check_output(self):
         scan_glob = os.path.join(self.tmpdir, ".github/**/*.yml")
         with (
-            patch.dict(os.environ, {"GITHUB_YAML_GLOB": scan_glob}),
+            patch.dict(os.environ, {"GITHUB_YAML_GLOB": scan_glob, "LOCKFILE_PATH": self.lockfile}),
             patch("sys.argv", ["check_asf_allowlist.py", self.allowlist_path]),
             patch("sys.stdout") as mock_stdout,
             self.assertRaises(SystemExit),
@@ -789,13 +793,18 @@ class TestMainExpiryWarnings(unittest.TestCase):
             f.write(f"some-org/some-action:\n  '{self.sha}':\n    expires_at: {soon}\n")
 
         self.scan_glob = os.path.join(self.tmpdir, ".github/**/*.yml")
+        # See TestMainGhPrCommand.setUp: keep main() off this repo's lockfile.
+        self.lockfile = os.path.join(self.github_dir, "actions.lock")
 
     def tearDown(self):
         shutil.rmtree(self.tmpdir)
 
     def _run(self):
         with (
-            patch.dict(os.environ, {"GITHUB_YAML_GLOB": self.scan_glob}),
+            patch.dict(
+                os.environ,
+                {"GITHUB_YAML_GLOB": self.scan_glob, "LOCKFILE_PATH": self.lockfile},
+            ),
             patch(
                 "sys.argv",
                 ["check_asf_allowlist.py", self.allowlist_path, self.actions_path],

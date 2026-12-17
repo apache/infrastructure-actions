@@ -78,7 +78,9 @@ will delete the existing contents of the target directory before restoring the s
 
 The `download-method` input selects how the stash is downloaded. `stream` (the default) uses
 `actions/download-artifact`, which unzips the stash while it downloads, so the zip never lands on disk, and
-verifies the artifact digest. `gh` uses `gh run download`, which saves the whole zip before extracting it, and is
+verifies the artifact digest. Streaming cannot see the Unix file modes, which a zip keeps in its central directory
+at the end of the archive, so afterwards the action reads only that directory (via HTTP range requests) and
+re-applies executable bits, matching what `gh` restores. `gh` uses `gh run download`, which saves the whole zip before extracting it, and is
 the only method that honours `retry-count` and `retry-delay`. Download time is dominated by the distance between
 the runner and the storage holding the artifact, not by the method (see
 [#1656](https://github.com/apache/infrastructure-actions/issues/1656)); streaming saves the extraction pass and
