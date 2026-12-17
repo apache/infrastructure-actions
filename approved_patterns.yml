@@ -141,6 +141,7 @@
 - dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
 - DigitalPebble/aspen@33136befd440058415d657702454a1c3b5d725bb
 - DigitalPebble/aspen@97802426c1d7d84f673d25ad63fc8af912b44c2a
+- DigitalPebble/aspen@e5a2a8d9ce9c22dbb615a2056048733b782a96c8
 - dlang-community/setup-dlang@*
 - docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f
 - docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e
