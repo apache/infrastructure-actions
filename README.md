@@ -267,7 +267,7 @@ graph LR
 Solid arrows (`==>`) are regeneration edges — the "source → generated" flows that keep `actions.yml`, `approved_patterns.yml` and the dependabot composite in sync. Thin arrows feed the pipeline with new content (human or Dependabot PRs, cron), and dotted arrows are observer jobs that verify rather than mutate. Bold labels are job names (rather than workflow filenames) — `update` lives in `update.yml`, `verify` in `verify_dependabot_action.yml` / `verify_manual_action.yml`, `remove_expired` in `remove_expired.yml`.
 
 > [!NOTE]
-> The 800/1000-entry cap on `approved_patterns.yml` is enforced as a step inside the `update` job. It runs after regeneration and before commit/push, so an over-cap state never lands on `main`. The push uses the `ALLOWLIST_WORKFLOW_TOKEN` secret because `main` is a protected branch and the default `GITHUB_TOKEN` is blocked by branch protection (`GH006`); see [The `ALLOWLIST_WORKFLOW_TOKEN` secret](#the-allowlist_workflow_token-secret) for what the token needs.
+> The 800/1000-entry cap on `approved_patterns.yml` is enforced as a step inside the `update` job. It runs after regeneration and before commit/push, so an over-cap state never lands on `main`. `notify-allowlist-capacity.yml` posts to Slack as the list nears the cap; see [Slack notifications](#slack-notifications). The push uses the `ALLOWLIST_WORKFLOW_TOKEN` secret because `main` is a protected branch and the default `GITHUB_TOKEN` is blocked by branch protection (`GH006`); see [The `ALLOWLIST_WORKFLOW_TOKEN` secret](#the-allowlist_workflow_token-secret) for what the token needs.
 
 #### The `ALLOWLIST_WORKFLOW_TOKEN` secret
 
@@ -290,6 +290,26 @@ So the token needs all of the following:
 It does not need the `workflow` scope (none of these pushes changes a file under `.github/workflows/`; the composite action lives under `.github/actions/`), nor any `user` or organization scope (the commit author's email falls back to the account's `noreply` address when the token cannot read it).
 
 When the token is revoked or expires, every one of these workflows fails at the `actions/checkout` step with `fatal: could not read Username for 'https://github.com': terminal prompts disabled`. Until it is replaced, merged allow-list changes do not reach `approved_patterns.yml`, expired entries stay, and no action releases are tagged. After replacing it, run `update.yml` once with `workflow_dispatch` to sync the waiting changes, and run `release-actions.yml` with `workflow_dispatch` for each action whose release was missed (its `action` input).
+
+#### Slack notifications
+
+Two scheduled workflows post to `#asf-ghactions` on the ASF Slack, so a red `main` or a filling allow list is noticed without anyone watching the Actions tab:
+
+| Workflow | Posts when | Reminds |
+|---|---|---|
+| `notify-main-failures.yml` (hourly at :50) | The latest completed push, schedule or dispatch run on `main` of any workflow fails (`failure`, `timed_out`, `startup_failure`), when the set of failing workflows changes, and once all pass again. Cancelled and skipped runs, pull request runs, and runs from forks are ignored. | Daily while the same set stays red. |
+| `notify-allowlist-capacity.yml` (daily at 07:15 UTC, and on every push to `main` that changes `approved_patterns.yml`) | `approved_patterns.yml` reaches 800 entries (warning) or 950 (critical) of GitHub's 1000, and once it drops back under 800. | Weekly while it stays at the same level. |
+
+The capacity alert complements the 800-entry cap in the `update` job, which fails the sync but tells nobody. `scripts/ci_notifications.py` holds the logic (`main-failures` and `capacity` subcommands); run it without `GITHUB_OUTPUT` set to print what it would post.
+
+What has already been posted is remembered in a `slack-state-<check>` workflow artifact, kept for 90 days, so the same failure is not announced every hour. Only artifacts saved by a non-PR run of the notification workflow itself on `main` count: a pull request run storing an artifact under that name cannot silence the alerts.
+
+Each workflow runs two jobs, split by what they can reach:
+
+- **`check`** checks out the repository and runs the script with a read-only token (`actions: read`, `contents: read`). It holds no Slack credential; it outputs the decision and the finished message.
+- **`notify`** runs in the `slack-notify` environment (defined in `.asf.yaml`), which only runs on `main` can use, with `permissions: {}`. It checks out nothing and runs no code from the repository: it posts the message from `check` with the pinned `slackapi/slack-github-action`, then saves the state. A dispatch from another branch fails at this job instead of posting.
+
+The webhook is the `SLACK_WEBHOOK_URL` environment secret of `slack-notify`: a Slack incoming webhook created for `#asf-ghactions`, which can post to that channel and nothing else. ASF Infra creates it and sets the secret; keep no repository-level secret of the same name, as it would be readable from any branch. **Until the secret is set, the `notify` job skips posting** with a notice in the run summary and leaves the state untouched, so the first run after the secret is added reports whatever is failing at that point.
 
 ### Adding a New Action to the Allow List
 

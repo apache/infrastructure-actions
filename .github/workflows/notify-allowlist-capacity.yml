@@ -1,0 +1,118 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# Posts to #asf-ghactions on the ASF Slack when approved_patterns.yml
+# nears GitHub's limit of 1000 allowed actions for the organization:
+# once at 800 entries (warning) and again at 950 (critical), weekly
+# while it stays there, and once more when it drops back under 800.
+# update.yml still fails at 800 on its own; this makes sure someone
+# hears about it. See README.md, "Slack notifications".
+name: Notify about allow-list capacity
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - approved_patterns.yml
+  schedule:
+    - cron: "15 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # Runs read and write the same notification state; never interleave them.
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    # Not in forks that enable Actions: they have no webhook and nothing to report.
+    if: github.repository == 'apache/infrastructure-actions'
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: read  # the state artifact of the last notification
+      contents: read  # checkout of scripts/ci_notifications.py and approved_patterns.yml
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+      payload: ${{ steps.decide.outputs.payload }}
+      state: ${{ steps.decide.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Count approved patterns and decide what to post
+        id: decide
+        run: |
+          python3 scripts/ci_notifications.py capacity --repo "${GITHUB_REPOSITORY}" \
+            --patterns-file approved_patterns.yml --warn 800 --critical 950
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  notify:
+    name: notify
+    needs: check
+    if: needs.check.outputs.action != 'skip'
+    runs-on: ubuntu-slim
+    # Holds SLACK_WEBHOOK_URL, an incoming webhook that can post to
+    # #asf-ghactions only. Only runs on main can use the environment (see
+    # .asf.yaml); a dispatch from another branch fails here instead of
+    # posting. This job checks out nothing and runs no code from the
+    # repository: it posts the message the check job built.
+    environment: slack-notify
+    permissions: {}
+    steps:
+      - name: Check that the Slack webhook is configured
+        id: webhook
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -n "${SLACK_WEBHOOK_URL}" ]; then
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::SLACK_WEBHOOK_URL is not set in the slack-notify environment. Skipping the Slack notification; the state is kept, so the first run with the webhook reports the level then."
+          fi
+
+      - name: Post to Slack
+        if: steps.webhook.outputs.configured == 'true'
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa  # v4.1.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          # Fail the job, and so keep the old state, when Slack refuses the post.
+          errors: true
+          payload: ${{ needs.check.outputs.payload }}
+
+      - name: Write the notification state
+        if: steps.webhook.outputs.configured == 'true'
+        env:
+          STATE: ${{ needs.check.outputs.state }}
+        run: |
+          mkdir -p slack-state
+          printf '%s\n' "${STATE}" > slack-state/state.json
+
+      - name: Save the notification state
+        if: steps.webhook.outputs.configured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: slack-state-capacity
+          path: slack-state/
+          retention-days: 90
