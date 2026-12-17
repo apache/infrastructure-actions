@@ -180,6 +180,13 @@ burrunan/gradle-cache-action:
   '*':
     keep: true
 carabiner-dev/actions/ampel/verify:
+  # transitive: sbt/setup-sbt v1.5.11 through v1.6.1 pin this ref; it pulls
+  # in install/ampel @ d6d91c5c -> download-and-verify @ 2fec8bd8 ->
+  # ampel-bootstrap @ 16009dca. Re-added after expiry (first approved in
+  # #1365); expiry tracks the setup-sbt entries that still need it.
+  32587e82f960d49b36101e8c45d1956e511965d3:
+    tag: v1.2.9
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -189,6 +196,10 @@ carabiner-dev/actions/ampel/verify:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/ampel:
+  # transitive via ampel/verify v1.2.9 (32587e82), see above.
+  d6d91c5c88723021a8798392cb9780c89ff6fdad:
+    tag: v1.2.7
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -198,6 +209,9 @@ carabiner-dev/actions/install/ampel:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/ampel-bootstrap:
+  # transitive via ampel/verify v1.2.9 (32587e82), see above.
+  16009dca48ac369882d4333f1d15d7cd3a4ded31:
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -216,6 +230,9 @@ carabiner-dev/actions/install/bnd:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/download-and-verify:
+  # transitive via ampel/verify v1.2.9 (32587e82), see above.
+  2fec8bd8e1dcfdea26080648070b4827f1fa0584:
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
