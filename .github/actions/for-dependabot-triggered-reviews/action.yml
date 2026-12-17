@@ -275,7 +275,7 @@ runs:
       if: false
     - uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263  # v1
       if: false
-    - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16  # v8.5.1
+    - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9.0.0
       if: false
     - uses: SonarSource/sonarqube-scan-action/install-build-wrapper@70bad232163b09d998ea0707ee80c0ec80798c16  # v8.5.1
       if: false
