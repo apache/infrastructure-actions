@@ -94,6 +94,12 @@ def extract_pattern_entries_from_diff(diff_text: str) -> dict[str, list[str]]:
     return found
 
 
+ACTIONS_FILE = "actions.yml"
+
+# An added ``actions.yml`` commit entry: ``+  <sha>:``, optionally quoted.
+_HASH_ENTRY_RE = re.compile(r"^\+\s+['\"]?([0-9a-f]{40})['\"]?:\s*$")
+
+
 def extract_action_refs_from_diff(diff_text: str) -> list[str]:
     """Extract action refs from a unified diff string.
 
@@ -107,11 +113,32 @@ def extract_action_refs_from_diff(diff_text: str) -> list[str]:
     multi-action PRs that add hashes under several pre-existing keys (e.g.
     apache/infrastructure-actions#803) silently drop all but the first
     fully-new key.
+
+    An added hash whose key cannot be worked out is not returned here; see
+    :func:`extract_unattributed_hashes_from_diff`, which the caller must check.
     """
+    return _scan_diff(diff_text)[0]
+
+
+def extract_unattributed_hashes_from_diff(diff_text: str) -> list[str]:
+    """Added ``actions.yml`` commit entries that belong to no known action.
+
+    The verify check fails closed on these: a commit it cannot attribute is a
+    commit it cannot rebuild, and skipping it would report "nothing to verify".
+    """
+    return _scan_diff(diff_text)[1]
+
+
+def _scan_diff(diff_text: str) -> tuple[list[str], list[str]]:
+    """Return ``(refs, unattributed)`` for a unified diff."""
     seen: set[str] = set()
     refs: list[str] = []
+    unattributed: list[str] = []
 
     actions_yml_key: str | None = None
+    # None until a ``+++`` header names a file: bare hunks (as in the tests)
+    # are treated as actions.yml content.
+    current_file: str | None = None
 
     # actions.yml top-level key, with the diff marker (+/space) included so
     # both added (``+org/repo:``) and context (`` org/repo:``) lines match.
@@ -136,6 +163,9 @@ def extract_action_refs_from_diff(diff_text: str) -> list[str]:
             continue
         if line.startswith(("---", "+++", "diff ")):
             actions_yml_key = None
+            if line.startswith("+++ "):
+                path = line[4:].strip()
+                current_file = path[2:] if path.startswith("b/") else path
             continue
 
         # Workflow files: uses: org/repo@hash (added lines only).
@@ -153,27 +183,32 @@ def extract_action_refs_from_diff(diff_text: str) -> list[str]:
             actions_yml_key = key_match.group(1).rstrip("/")
             continue
 
-        if actions_yml_key:
-            # Hash entries: only attribute *added* hashes — context-line
-            # hashes belong to entries that were already in main.
-            hash_match = re.match(
-                r"^\+\s+['\"]?([0-9a-f]{40})['\"]?:\s*$", line
-            )
-            if hash_match:
-                ref = f"{actions_yml_key}@{hash_match.group(1)}"
-                if ref not in seen:
-                    seen.add(ref)
-                    refs.append(ref)
-                continue
+        # Hash entries: only attribute *added* hashes — context-line
+        # hashes belong to entries that were already in main.
+        hash_match = _HASH_ENTRY_RE.match(line)
+        if not actions_yml_key:
+            if hash_match and current_file in (None, ACTIONS_FILE) and line not in unattributed:
+                unattributed.append(line)
+            continue
 
-            # Indented properties under the current key (``tag:``,
-            # ``expires_at:``, etc.) — keep the key context active.  Accepted
-            # on either added or context lines for the same reason as above.
-            if re.match(r"^[+ ]\s{2,}", line):
-                continue
+        if hash_match:
+            ref = f"{actions_yml_key}@{hash_match.group(1)}"
+            if ref not in seen:
+                seen.add(ref)
+                refs.append(ref)
+            continue
 
-            # Anything else means we've left the current key's block.
-            actions_yml_key = None
+        # Indented lines under the current key (a hash, ``tag:``,
+        # ``expires_at:``, etc.) keep the key context active, whether
+        # added, context or *removed*: replacing a commit in place shows
+        # as ``-  <old>:`` then ``+  <new>:``, and the removed line must
+        # not drop the key the new hash belongs to.  A removed top-level
+        # ``-org/repo:`` line is not indented, so it still ends the block.
+        if re.match(r"^[-+ ]\s{2,}", line):
+            continue
+
+        # Anything else means we've left the current key's block.
+        actions_yml_key = None
 
     # approved_patterns.yml is generated from actions.yml, but a hand edit to
     # it still lands in the org allow list, so its SHA entries are verified too.
@@ -182,4 +217,4 @@ def extract_action_refs_from_diff(diff_text: str) -> list[str]:
             seen.add(ref)
             refs.append(ref)
 
-    return refs
+    return refs, unattributed

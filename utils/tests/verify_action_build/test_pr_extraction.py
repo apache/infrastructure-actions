@@ -19,6 +19,7 @@
 from verify_action_build.pr_extraction import (
     extract_action_refs_from_diff,
     extract_pattern_entries_from_diff,
+    extract_unattributed_hashes_from_diff,
 )
 
 
@@ -220,10 +221,12 @@ diff --git a/actions.yml b/actions.yml
 +  def456789012345678901234567890abcd123456:
 +    tag: v9.9.9
 """
-        # The bare hash is unattributable, so the extractor should yield
-        # nothing — never the removed-key + new-hash combination.
-        refs = extract_action_refs_from_diff(diff)
-        assert refs == []
+        # The bare hash is unattributable: it is never credited to the
+        # removed key, and it is reported so that verify fails closed.
+        assert extract_action_refs_from_diff(diff) == []
+        assert extract_unattributed_hashes_from_diff(diff) == [
+            "+  def456789012345678901234567890abcd123456:"
+        ]
 
     def test_hunk_boundary_resets_key(self):
         # If a hunk ends inside one action's block and the next hunk has
@@ -238,9 +241,94 @@ diff --git a/actions.yml b/actions.yml
 +    tag: v1.0.0
 """
         # Second hunk has no enclosing key context, so the bare ``+  <hash>:``
-        # line is unattributable and dropped.  No ref returned.
-        refs = extract_action_refs_from_diff(diff)
-        assert refs == []
+        # line is unattributable: no ref, and reported so verify fails.
+        assert extract_action_refs_from_diff(diff) == []
+        assert extract_unattributed_hashes_from_diff(diff) == [
+            "+  def456789012345678901234567890abcd123456:"
+        ]
+
+    def test_in_place_sha_replacement_is_extracted(self):
+        # The hunk header names the *previous* key (git's default funcname),
+        # the context line names the right one, and the removed hash line
+        # must not drop it before the added hash is read.
+        assert extract_action_refs_from_diff(IN_PLACE_DIFF) == [
+            "advanced-security/dismiss-alerts@" + NEW_SHA
+        ]
+        assert extract_unattributed_hashes_from_diff(IN_PLACE_DIFF) == []
+
+    def test_in_place_sha_and_tag_replacement_is_extracted(self):
+        diff = IN_PLACE_DIFF.replace("     tag: v2.0.3\n", "-    tag: v2.0.3\n+    tag: v9.9.9\n")
+        assert extract_action_refs_from_diff(diff) == [
+            "advanced-security/dismiss-alerts@" + NEW_SHA
+        ]
+
+    def test_wildcard_replaced_by_sha_is_extracted(self):
+        assert extract_action_refs_from_diff(WILDCARD_DIFF) == [
+            "AdoptOpenJDK/install-jdk@" + NEW_SHA
+        ]
+        assert extract_unattributed_hashes_from_diff(WILDCARD_DIFF) == []
+
+    def test_removal_only_reports_nothing(self):
+        diff = (
+            "diff --git a/actions.yml b/actions.yml\n"
+            "--- a/actions.yml\n"
+            "+++ b/actions.yml\n"
+            "@@ -10,5 +10,0 @@\n"
+            "-some-org/some-action:\n"
+            "-  " + "a" * 40 + ":\n"
+            "-    tag: v1.0.0\n"
+        )
+        assert extract_action_refs_from_diff(diff) == []
+        assert extract_unattributed_hashes_from_diff(diff) == []
+
+    def test_unattributed_hash_outside_actions_yml_is_not_reported(self):
+        diff = (
+            "diff --git a/docs/example.yml b/docs/example.yml\n"
+            "--- a/docs/example.yml\n"
+            "+++ b/docs/example.yml\n"
+            "@@ -1,1 +1,2 @@\n"
+            " top: 1\n"
+            "+  " + "b" * 40 + ":\n"
+        )
+        assert extract_unattributed_hashes_from_diff(diff) == []
+
+
+NEW_SHA = "1" * 40
+
+# `git diff` of main's actions.yml (at 4b8bd70f) with one commit replaced in
+# place.  Before the fix `verify` extracted nothing and passed.
+IN_PLACE_DIFF = """\
+diff --git a/actions.yml b/actions.yml
+--- a/actions.yml
++++ b/actions.yml
+@@ -44,7 +44,7 @@ AdoptOpenJDK/install-jdk:
+   '*':
+     keep: true
+ advanced-security/dismiss-alerts:
+-  a18f986bdb40edba0dd7a74382c15d4a3d50a1c8:
++  1111111111111111111111111111111111111111:
+     tag: v2.0.3
+ al-cheb/configure-pagefile-action:
+   9b6da52fb72a3c6147c1aad2df22d8d905681adc:
+"""
+
+# The same file with a ``'*'`` entry replaced by a commit.
+WILDCARD_DIFF = """\
+diff --git a/actions.yml b/actions.yml
+--- a/actions.yml
++++ b/actions.yml
+@@ -41,8 +41,8 @@ addnab/docker-run-action:
+   4f65fabd2431ebc8d299f8e5a018d79a769ae185:
+     tag: v3
+ AdoptOpenJDK/install-jdk:
+-  '*':
+-    keep: true
++  1111111111111111111111111111111111111111:
++    tag: v9
+ advanced-security/dismiss-alerts:
+   a18f986bdb40edba0dd7a74382c15d4a3d50a1c8:
+     tag: v2.0.3
+"""
 
 
 # apache/infrastructure-actions#1585, verbatim: a new action added straight to
