@@ -64,6 +64,8 @@ jobs:
             .github/workflows/codeql-analysis.yml
             .github/workflows/fork-ci-test.yml
             .github/workflows/linting.yml
+            .github/workflows/notify-allowlist-capacity.yml
+            .github/workflows/notify-main-failures.yml
             .github/workflows/pre-commit.yml
             .github/workflows/pytest.yml
             .github/workflows/rat.yml
