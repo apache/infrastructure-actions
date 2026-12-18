@@ -56,14 +56,18 @@ trap above.
 State:
 
 ```
-gh pr list --repo apache/infrastructure-actions --limit 50 --json number,title,author,isDraft,mergeable,mergeStateStatus,reviewDecision --jq '.[] | "\(.number)\t@\(.author.login)\tmergeable=\(.mergeable)\tstate=\(.mergeStateStatus)\treview=\(.reviewDecision)\t\(.title)"'
+gh pr list --repo apache/infrastructure-actions --limit 50 --json number,title,author,isDraft,mergeable,mergeStateStatus,reviewDecision --jq '.[] | select(.isDraft | not) | "\(.number)\t@\(.author.login)\tmergeable=\(.mergeable)\tstate=\(.mergeStateStatus)\treview=\(.reviewDecision)\t\(.title)"'
 ```
 
 Checks, collapsed to only what is NOT green:
 
 ```
-gh pr list --repo apache/infrastructure-actions --limit 50 --json number,statusCheckRollup --jq '.[] | "\(.number)\t" + ([.statusCheckRollup[] | . as $c | (if ($c.status // "COMPLETED") != "COMPLETED" then $c.status elif ($c.conclusion // "") != "" then $c.conclusion elif ($c.state // "") != "" then $c.state else "PENDING" end) as $s | select($s != "SUCCESS" and $s != "NEUTRAL" and $s != "SKIPPED") | "\($c.name // $c.context)=\($s)"] | if length==0 then "ALL GREEN" else join(" ") end)'
+gh pr list --repo apache/infrastructure-actions --limit 50 --json number,isDraft,statusCheckRollup --jq '.[] | select(.isDraft | not) | "\(.number)\t" + ([.statusCheckRollup[] | . as $c | (if ($c.status // "COMPLETED") != "COMPLETED" then $c.status elif ($c.conclusion // "") != "" then $c.conclusion elif ($c.state // "") != "" then $c.state else "PENDING" end) as $s | select($s != "SUCCESS" and $s != "NEUTRAL" and $s != "SKIPPED") | "\($c.name // $c.context)=\($s)"] | if length==0 then "ALL GREEN" else join(" ") end)'
 ```
+
+**Draft PRs are out of the sweep.** Both queries drop them with
+`select(.isDraft | not)`: a draft is not ready to land, even when it is
+`CLEAN`, approved and green. Do not classify, review, approve or merge one.
 
 **Read `status` before `conclusion`.** A `CheckRun` carries `conclusion: null`
 until its `status` reaches `COMPLETED`, and its `state` is always null - `state`
@@ -229,6 +233,7 @@ Merging a PR they just approved in the same turn is the mid-flow exception.
 
 | Mistake | Consequence |
 |---|---|
+| Fetching `isDraft` without filtering on it | A draft that is `CLEAN` and approved lands in "Merge now" |
 | Reading `state=BLOCKED` as "broken" | Most of a healthy queue is `BLOCKED` pending one approval |
 | Classifying on a `mergeStateStatus: UNKNOWN` | Misses a PR that is actually ready; re-query first |
 | Reading an unfinished check as a failure | A running check has no conclusion yet; re-query rather than triaging it |
