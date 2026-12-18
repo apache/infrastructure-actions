@@ -75,8 +75,12 @@ jobs:
     # #asf-ghactions only. Only runs on main can use the environment (see
     # .asf.yaml); a dispatch from another branch fails here instead of
     # posting. This job checks out nothing and runs no code from the
-    # repository: it posts the message the check job built.
-    environment: slack-notify
+    # repository: it posts the message the check job built. deployment:
+    # false keeps the secret and the branch policy but records no
+    # deployment, which the GitHub Slack app would announce on every run.
+    environment:
+      name: slack-notify
+      deployment: false
     permissions: {}
     steps:
       - name: Check that the Slack webhook is configured

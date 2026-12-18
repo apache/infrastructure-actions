@@ -99,7 +99,8 @@ github:
     # posts to #asf-ghactions only (notify-main-failures.yml,
     # notify-allowlist-capacity.yml). Only runs on main can use it, and the
     # jobs that do run no code from the repository. No reviewers: scheduled
-    # runs post unattended. Without the secret the jobs skip posting.
+    # runs post unattended. Without the secret the jobs skip posting. The
+    # jobs set deployment: false, so using it records no deployment.
     slack-notify:
       wait_timer: 0
       deployment_branch_policy:
