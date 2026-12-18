@@ -32,8 +32,6 @@ from .github_client import GitHubClient
 
 # Path to the Dockerfile template shipped with this package
 _DOCKERFILE_PATH = Path(__file__).resolve().parent / "dockerfiles" / "build_action.Dockerfile"
-#: Written to the work dir when the commit is on no branch or tag of its repo.
-UNREACHABLE_MARKER = "unreachable-commit.txt"
 
 
 def _read_dockerfile_template() -> str:
@@ -232,14 +230,6 @@ def build_in_docker(
                 capture_output=True,
             )
             console.print("  [green]✓[/green] Artifacts extracted")
-
-            # Present only when the commit is on no branch or tag; the
-            # verifier reads it from work_dir after the build.
-            subprocess.run(
-                ["docker", "cp", f"{container_name}:/unreachable-commit.txt",
-                 str(work_dir / UNREACHABLE_MARKER)],
-                capture_output=True,
-            )
 
             out_dir_result = subprocess.run(
                 ["docker", "cp", f"{container_name}:/out-dir.txt", str(work_dir / "out-dir.txt")],

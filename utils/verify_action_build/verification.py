@@ -32,7 +32,7 @@ from .console import console
 from .diff_js import diff_js_files
 from .diff_node_modules import diff_node_modules
 from .diff_source import diff_approved_vs_new
-from .docker_build import UNREACHABLE_MARKER, build_in_docker
+from .docker_build import build_in_docker
 from .github_client import GitHubClient
 from .npm_registry_verify import verify_vendored_node_modules
 from .release_lookup import (
@@ -41,7 +41,7 @@ from .release_lookup import (
     is_source_detached,
     resolve_source_commit,
 )
-from .unreachable_commit import assess_unreachable_commit
+from .unreachable_commit import assess_unreachable_commit, commit_reachable
 from .security import (
     analyze_action_metadata,
     analyze_binary_downloads_recursive,
@@ -241,6 +241,35 @@ def verify_single_action(
                 )
             )
 
+    # Decided on the host before the build: the build runs the action's own
+    # code, which must not be able to change the answer.
+    if not commit_reachable(f"https://github.com/{org}/{repo}.git", commit_hash):
+        assessment = assess_unreachable_commit(org, repo, commit_hash, gh or GitHubClient())
+        unreachable_commit_failed = not assessment.ok
+        details = "\n".join(f"  - {escape(f)}" for f in assessment.findings)
+        verdict = (
+            "It looks like upstream's own commit left behind by a force-push; "
+            "confirm the signer is a maintainer."
+            if assessment.ok else
+            "It may be an impostor commit from a fork: do not approve it until "
+            "upstream confirms it."
+        )
+        colour = "yellow" if assessment.ok else "red"
+        console.print()
+        console.print(
+            Panel(
+                f"[{colour}]Commit [bold]{commit_hash[:12]}[/bold] is on no branch or tag "
+                f"of {org}/{repo}; it was fetched by SHA.\n{details}\n{verdict}[/{colour}]",
+                border_style=colour,
+                title="COMMIT ON NO BRANCH OR TAG",
+            )
+        )
+        checks_performed.append((
+            "Commit reachability",
+            "warn" if assessment.ok else "fail",
+            "on no branch or tag; " + "; ".join(assessment.findings),
+        ))
+
     with tempfile.TemporaryDirectory(prefix="verify-action-") as tmp:
         work_dir = Path(tmp)
         (original_dir, rebuilt_dir, action_type, out_dir_name,
@@ -250,33 +279,6 @@ def verify_single_action(
             cache=cache, show_build_steps=show_build_steps,
             source_commit_hash=source_commit_hash,
         )
-
-        if (work_dir / UNREACHABLE_MARKER).exists():
-            assessment = assess_unreachable_commit(org, repo, commit_hash, gh or GitHubClient())
-            unreachable_commit_failed = not assessment.ok
-            details = "\n".join(f"  - {escape(f)}" for f in assessment.findings)
-            verdict = (
-                "It looks like upstream's own commit left behind by a force-push; "
-                "confirm the signer is a maintainer."
-                if assessment.ok else
-                "It may be an impostor commit from a fork: do not approve it until "
-                "upstream confirms it."
-            )
-            colour = "yellow" if assessment.ok else "red"
-            console.print()
-            console.print(
-                Panel(
-                    f"[{colour}]Commit [bold]{commit_hash[:12]}[/bold] is on no branch or tag "
-                    f"of {org}/{repo}; it was fetched by SHA.\n{details}\n{verdict}[/{colour}]",
-                    border_style=colour,
-                    title="COMMIT ON NO BRANCH OR TAG",
-                )
-            )
-            checks_performed.append((
-                "Commit reachability",
-                "warn" if assessment.ok else "fail",
-                "on no branch or tag; " + "; ".join(assessment.findings),
-            ))
 
         # Paths from /kept-js.log are repo-root-relative (e.g. "dist/post.js").
         # diff_js indexes by paths relative to out_dir_name; diff_source indexes

@@ -150,6 +150,12 @@ class TestVerifySingleActionLockFileRetry:
             "diff_approved_vs_new": mock.patch(
                 "verify_action_build.verification.diff_approved_vs_new",
             ),
+            # A branch or tag reaches the commit; test_unreachable_commit.py
+            # covers the other case.
+            "commit_reachable": mock.patch(
+                "verify_action_build.verification.commit_reachable",
+                return_value=True,
+            ),
         }
         started = {name: p.start() for name, p in patches.items()}
         started["_patchers"] = list(patches.values())
@@ -343,6 +349,12 @@ class TestVerifySingleActionResultMessage:
             ),
             "diff_approved_vs_new": mock.patch(
                 "verify_action_build.verification.diff_approved_vs_new",
+            ),
+            # A branch or tag reaches the commit; test_unreachable_commit.py
+            # covers the other case.
+            "commit_reachable": mock.patch(
+                "verify_action_build.verification.commit_reachable",
+                return_value=True,
             ),
             "analyze_binary_downloads_recursive": mock.patch(
                 "verify_action_build.verification.analyze_binary_downloads_recursive",

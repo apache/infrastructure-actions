@@ -16,13 +16,14 @@
 # specific language governing permissions and limitations
 # under the License.
 #
+import subprocess
 from pathlib import Path
 from unittest import mock
 
-from verify_action_build.docker_build import UNREACHABLE_MARKER
 from verify_action_build.unreachable_commit import (
     UnreachableCommitAssessment,
     assess_unreachable_commit,
+    commit_reachable,
 )
 from verify_action_build.verification import verify_single_action
 
@@ -45,11 +46,12 @@ class FakeGitHub:
         return self.responses.get(endpoint)
 
 
-def _responses(*, verified=True, login="dtolnay", compare="ahead", own_commits=True):
+def _responses(*, verified=True, login="dtolnay", author="dtolnay", compare="ahead", own_commits=True):
     return {
         f"{BASE}/commits/{SHA}": {
             "commit": {"verification": {"verified": verified, "reason": "valid" if verified else "unsigned"}},
-            "author": {"login": login} if login else None,
+            "committer": {"login": login} if login else None,
+            "author": {"login": author},
             "parents": [{"sha": PARENT}],
         },
         BASE: {"default_branch": "master"},
@@ -89,6 +91,20 @@ class TestAssessUnreachableCommit:
     def test_signature_without_a_github_account_fails(self):
         assert not _assess(login=None).ok
 
+    def test_author_is_not_the_signer(self):
+        # GitHub checks the signature against the committer; an impostor can
+        # write any author.  A maintainer named as author proves nothing.
+        result = _assess(login="forker", author="dtolnay", own_commits=False)
+        assert not result.ok
+        assert "signature verified by GitHub for committer forker" in result.findings
+
+    def test_web_flow_signature_proves_no_identity(self):
+        # GitHub signs commits made through its web UI or API as web-flow,
+        # whatever author the caller names.
+        result = _assess(login="web-flow")
+        assert not result.ok
+        assert any("web-flow" in f for f in result.findings)
+
     def test_api_failure_fails_closed(self):
         result = assess_unreachable_commit("dtolnay", "rust-toolchain", SHA, FakeGitHub({}))
         assert not result.ok
@@ -96,22 +112,19 @@ class TestAssessUnreachableCommit:
 
 
 class TestVerifySingleActionUnreachableCommit:
-    def _run(self, *, marker: bool, assessment: UnreachableCommitAssessment):
-        def fake_build(org, repo, commit_hash, work_dir: Path, **kwargs):
-            if marker:
-                (work_dir / UNREACHABLE_MARKER).write_text(commit_hash)
-            return _build_in_docker_result()
-
+    def _run(self, *, reachable: bool, assessment: UnreachableCommitAssessment):
         # The same stack as test_verification's clean-rebuild test.
         patches = [
             mock.patch("verify_action_build.verification.parse_action_ref",
                        return_value=("dtolnay", "rust-toolchain", "", SHA)),
             mock.patch("verify_action_build.verification.find_approved_versions", return_value=[]),
-            mock.patch("verify_action_build.verification.build_in_docker", side_effect=fake_build),
+            mock.patch("verify_action_build.verification.build_in_docker",
+                       return_value=_build_in_docker_result()),
             mock.patch("verify_action_build.verification.diff_js_files", return_value=True),
             mock.patch("verify_action_build.verification.show_approved_versions", return_value=None),
             mock.patch("verify_action_build.verification.show_commits_between"),
             mock.patch("verify_action_build.verification.diff_approved_vs_new"),
+            mock.patch("verify_action_build.verification.commit_reachable", return_value=reachable),
         ]
         assess = mock.patch(
             "verify_action_build.verification.assess_unreachable_commit",
@@ -129,22 +142,63 @@ class TestVerifySingleActionUnreachableCommit:
         return result, assess_mock
 
     def test_reachable_commit_is_not_assessed(self):
-        result, assess_mock = self._run(marker=False, assessment=UnreachableCommitAssessment(False))
+        result, assess_mock = self._run(reachable=True, assessment=UnreachableCommitAssessment(False))
         assert assess_mock.call_count == 0
         assert result is True
 
     def test_traced_unreachable_commit_passes_with_warning(self):
         result, assess_mock = self._run(
-            marker=True, assessment=UnreachableCommitAssessment(True, ["signature verified"]),
+            reachable=False, assessment=UnreachableCommitAssessment(True, ["signature verified"]),
         )
         assert assess_mock.call_count == 1
         assert result is True
 
     def test_untraced_unreachable_commit_fails(self):
         result, _ = self._run(
-            marker=True, assessment=UnreachableCommitAssessment(False, ["signature not verified"]),
+            reachable=False, assessment=UnreachableCommitAssessment(False, ["signature not verified"]),
         )
         assert result is False
+
+
+def _git(cwd, *args):
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false",
+         "-c", "tag.gpgsign=false", *args],
+        cwd=cwd, check=True, capture_output=True, text=True,
+    ).stdout.strip()
+
+
+class TestCommitReachable:
+    def _upstream(self, tmp_path):
+        """A repo with a reachable commit, a tag, and one a force-push left behind."""
+        repo = tmp_path / "upstream"
+        repo.mkdir()
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        base = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "tagged")
+        _git(repo, "tag", "v1")
+        tagged = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "orphaned")
+        orphaned = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "reset", "-q", "--hard", base)
+        # Serve filters and any object by SHA, as GitHub does: a lazy fetch of
+        # the orphaned commit would succeed, so the check must never make one.
+        _git(repo, "config", "uploadpack.allowFilter", "true")
+        _git(repo, "config", "uploadpack.allowAnySHA1InWant", "true")
+        return f"file://{repo}", base, tagged, orphaned
+
+    def test_branch_and_tag_commits_are_reachable(self, tmp_path):
+        url, base, tagged, _ = self._upstream(tmp_path)
+        assert commit_reachable(url, base)
+        assert commit_reachable(url, tagged)
+
+    def test_force_pushed_commit_is_unreachable(self, tmp_path):
+        url, _, _, orphaned = self._upstream(tmp_path)
+        assert not commit_reachable(url, orphaned)
+
+    def test_clone_failure_counts_as_unreachable(self, tmp_path):
+        assert not commit_reachable(f"file://{tmp_path}/missing", "a" * 40)
 
 
 def test_dockerfile_fetches_unreachable_commit_by_sha():
@@ -154,6 +208,5 @@ def test_dockerfile_fetches_unreachable_commit_by_sha():
     clone = dockerfile[dockerfile.index('RUN git clone "$REPO_URL"'):]
     clone = clone[: clone.index("\n\n")]
     assert 'git cat-file -e "$COMMIT_HASH^{commit}"' in clone
-    assert "/unreachable-commit.txt" in clone
     assert 'git fetch --quiet origin "$COMMIT_HASH"' in clone
     assert "exit 1" in clone

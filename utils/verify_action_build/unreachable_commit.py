@@ -27,16 +27,55 @@ Two very different things look the same from a clone:
   parent repository's URL and Actions runs them, so a pin to one looks like a
   pin to the upstream action (an "impostor" commit).
 
-Only evidence outside the commit graph tells them apart.  The commit passes
-when GitHub verified its signature, its parent is on the default branch, and
-the signer has commits of their own on that branch; anything less fails.
+Reachability is decided on the host, before the build, from a commits-only
+clone: the build runs the action's own code, which must not be able to change
+the answer.
+
+Only evidence outside the commit graph tells the two cases apart.  The commit
+passes when GitHub verified its signature, the signer (the committer, whose
+key GitHub checks; never the free-text author) has commits of their own on the
+default branch, and its parent is on that branch; anything less fails.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 
 from .github_client import GitHubClient
+
+#: GitHub signs commits it creates for any web or API caller as this account,
+#: whatever author the caller names, so it proves no maintainer's identity.
+WEB_FLOW = "web-flow"
+
+
+def commit_reachable(repo_url: str, commit_hash: str) -> bool:
+    """Whether a branch or tag of *repo_url* reaches *commit_hash*.
+
+    A bare ``--filter=tree:0`` clone holds every commit reachable from every
+    branch and tag, and no trees or files.  ``rev-list --all`` walks only those
+    local commits.  Never ask such a clone for a missing object (``cat-file``,
+    ``show``): git would fetch it from the remote by SHA, and a fork's commit
+    would then look reachable.  Any failure counts as unreachable, so the
+    commit is checked rather than trusted.
+    """
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+    with tempfile.TemporaryDirectory(prefix="verify-reach-") as tmp:
+        clone = subprocess.run(
+            ["git", "clone", "--bare", "--filter=tree:0", "--quiet", repo_url, tmp],
+            capture_output=True, text=True, env=env,
+        )
+        if clone.returncode != 0:
+            return False
+        commits = subprocess.run(
+            ["git", "-C", tmp, "rev-list", "--all"],
+            capture_output=True, text=True, env=env,
+        )
+        if commits.returncode != 0:
+            return False
+        return commit_hash in commits.stdout.split()
 
 
 @dataclass
@@ -57,12 +96,23 @@ def assess_unreachable_commit(
         return UnreachableCommitAssessment(False, ["the GitHub API did not return the commit"])
 
     verification = (commit.get("commit") or {}).get("verification") or {}
-    signer = (commit.get("author") or {}).get("login")
-    signed = bool(verification.get("verified"))
-    if signed:
-        findings.append(f"signature verified by GitHub (author: {signer or 'no GitHub account'})")
-    else:
+    # GitHub checks the signature against the committer's keys; the author is
+    # whatever the commit says, so it never identifies the signer.
+    signer = (commit.get("committer") or {}).get("login")
+    signed = bool(verification.get("verified")) and verification.get("reason") == "valid"
+    if not signed:
         findings.append(f"signature not verified ({verification.get('reason') or 'unsigned'})")
+    elif not signer:
+        signed = False
+        findings.append("signature verified, but the committer has no GitHub account")
+    elif signer == WEB_FLOW:
+        signed = False
+        findings.append(
+            "signed by GitHub (web-flow) on behalf of a web or API caller, "
+            "which proves no maintainer's identity"
+        )
+    else:
+        findings.append(f"signature verified by GitHub for committer {signer}")
 
     meta = gh._get(f"repos/{org}/{repo}")
     default_branch = meta.get("default_branch") if isinstance(meta, dict) else None
