@@ -286,6 +286,9 @@ CodSpeedHQ/action:
     expires_at: 2027-02-25
   ca909ca8b60401c041f627a1d9117aa90dce9524:
     tag: v5.8.1
+    expires_at: 2027-03-12
+  3035313c2eadbc2a714709ef24bffd2f82b9c469:
+    tag: v5.8.2
 commit-check/commit-check-action:
   fd3d923eab0876650f261d2a75572e8161a9a58e:
     tag: v2.16.0
