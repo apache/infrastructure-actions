@@ -199,7 +199,7 @@ runs:
       if: false
     - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
       if: false
-    - uses: JetBrains/qodana-action@ebc36052f1e11cb3d0c02c2de950d70d538d9e30  # v2026.3.2
+    - uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623  # v2026.3.4
       if: false
     - uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d  # v0.2.36
       if: false
