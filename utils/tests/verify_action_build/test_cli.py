@@ -23,7 +23,8 @@ import pytest
 
 from verify_action_build.cli import main
 
-from .test_pr_extraction import PR_1585_DIFF
+from .test_pr_extraction import IN_PLACE_DIFF, NEW_SHA, PR_1585_DIFF, SYNC_9462538D_DIFF
+from .test_security import _stderr_text
 
 
 class TestMain:
@@ -138,6 +139,29 @@ class TestMain:
         diff = PR_1585_DIFF.replace("+- DigitalPebble/aspen@v1", "+- some-org/tool@*")
         assert self._run_from_pr(diff) == 0
         assert "some-org/tool@*" in " ".join(capsys.readouterr().err.split())
+
+    def test_from_pr_in_place_replacement_is_verified(self):
+        verified = []
+        with mock.patch(
+            "verify_action_build.cli.verify_single_action",
+            side_effect=lambda ref, **k: verified.append(ref) or True,
+        ):
+            assert self._run_from_pr(IN_PLACE_DIFF) == 0
+        assert verified == ["advanced-security/dismiss-alerts@" + NEW_SHA]
+
+    def test_from_pr_unattributed_hash_fails(self, capsys):
+        assert self._run_from_pr(SYNC_9462538D_DIFF) == 1
+        out = _stderr_text(capsys)
+        assert "e544b780808654ba8ceba5fb2fe2897103d92ff4" in out
+        assert "cannot be verified" in out
+        assert "nothing to verify" not in out
+
+    def test_from_pr_unparseable_diff_fails(self, capsys):
+        diff = IN_PLACE_DIFF.replace("@@ -44,7 +44,7 @@", "@@ -44,5 +44,5 @@")
+        assert self._run_from_pr(diff) == 1
+        out = _stderr_text(capsys)
+        assert "could not be parsed" in out
+        assert "nothing to verify" not in out
 
     def test_from_pr_when_diff_fetch_fails_errors(self):
         with mock.patch("sys.argv", ["verify-action-build", "--from-pr", "999"]):
