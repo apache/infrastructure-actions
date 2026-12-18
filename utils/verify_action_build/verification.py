@@ -41,6 +41,7 @@ from .release_lookup import (
     is_source_detached,
     resolve_source_commit,
 )
+from .unreachable_commit import assess_unreachable_commit, commit_reachable
 from .security import (
     analyze_action_metadata,
     analyze_binary_downloads_recursive,
@@ -196,6 +197,7 @@ def verify_single_action(
     lock_file_errors: list[str] = []
     in_tree_binary_errors: list[str] = []
     npm_registry_failed = False
+    unreachable_commit_failed = False
 
     # Detect source-detached release tags (orphan commits containing only
     # distributable artifacts) and resolve the default-branch source commit
@@ -238,6 +240,35 @@ def verify_single_action(
                     title="SOURCE-DETACHED RELEASE TAG (unresolved)",
                 )
             )
+
+    # Decided on the host before the build: the build runs the action's own
+    # code, which must not be able to change the answer.
+    if not commit_reachable(f"https://github.com/{org}/{repo}.git", commit_hash):
+        assessment = assess_unreachable_commit(org, repo, commit_hash, gh or GitHubClient())
+        unreachable_commit_failed = not assessment.ok
+        details = "\n".join(f"  - {escape(f)}" for f in assessment.findings)
+        verdict = (
+            "It looks like upstream's own commit left behind by a force-push; "
+            "confirm the signer is a maintainer."
+            if assessment.ok else
+            "It may be an impostor commit from a fork: do not approve it until "
+            "upstream confirms it."
+        )
+        colour = "yellow" if assessment.ok else "red"
+        console.print()
+        console.print(
+            Panel(
+                f"[{colour}]Commit [bold]{commit_hash[:12]}[/bold] is on no branch or tag "
+                f"of {org}/{repo}; it was fetched by SHA.\n{details}\n{verdict}[/{colour}]",
+                border_style=colour,
+                title="COMMIT ON NO BRANCH OR TAG",
+            )
+        )
+        checks_performed.append((
+            "Commit reachability",
+            "warn" if assessment.ok else "fail",
+            "on no branch or tag; " + "; ".join(assessment.findings),
+        ))
 
     with tempfile.TemporaryDirectory(prefix="verify-action-") as tmp:
         work_dir = Path(tmp)
@@ -645,6 +676,7 @@ def verify_single_action(
         and not lock_file_errors
         and not in_tree_binary_errors
         and not npm_registry_failed
+        and not unreachable_commit_failed
     )
 
     console.print()
@@ -705,6 +737,12 @@ def verify_single_action(
                 f"[red bold]{action_type} action — vendored node_modules do not "
                 f"match registry-published packages (modified or extra files, or "
                 f"integrity mismatch)[/red bold]"
+            )
+        elif unreachable_commit_failed:
+            fail_msg = (
+                f"[red bold]{action_type} action — commit {commit_hash[:12]} is on no "
+                f"branch or tag and could not be traced to upstream (possible impostor "
+                f"commit from a fork)[/red bold]"
             )
         else:
             fail_msg = f"[red bold]{action_type} action — verification failed[/red bold]"
