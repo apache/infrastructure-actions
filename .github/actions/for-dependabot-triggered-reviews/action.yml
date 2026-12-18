@@ -89,7 +89,7 @@ runs:
       if: false
     - uses: carloscastrojumo/github-cherry-pick-action@503773289f4a459069c832dc628826685b75b4b3  # v1.0.10
       if: false
-    - uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524  # v5.8.1
+    - uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469  # v5.8.2
       if: false
     - uses: commit-check/commit-check-action@15adc23891163b25e861e05966fdbe20366a3067  # v2.28.0
       if: false
