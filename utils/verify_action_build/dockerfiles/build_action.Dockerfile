@@ -32,7 +32,21 @@ WORKDIR /action
 ARG REPO_URL
 ARG COMMIT_HASH
 
-RUN git clone "$REPO_URL" . && git checkout "$COMMIT_HASH"
+# A clone holds every branch and tag, so a commit missing from it is reachable
+# from none of them: a branch that was force-pushed past it, or a commit that
+# only exists in a fork of the repository (an "impostor" commit, which GitHub
+# serves through the parent repository's URL too).  Fetch it by SHA so it can
+# still be reviewed, and leave /unreachable-commit.txt for the verifier, which
+# checks the commit's signature and parent before trusting it.
+RUN git clone "$REPO_URL" . && \
+    if ! git cat-file -e "$COMMIT_HASH^{commit}" 2>/dev/null; then \
+      echo "$COMMIT_HASH" > /unreachable-commit.txt; \
+      git fetch --quiet origin "$COMMIT_HASH" || { \
+        echo "ERROR: commit $COMMIT_HASH is on no branch or tag of $REPO_URL and could not be fetched by SHA" >&2; \
+        exit 1; \
+      }; \
+    fi && \
+    git checkout "$COMMIT_HASH"
 
 # Dart-based actions (e.g. dart-lang/setup-dart) compile Dart sources with
 # `dart compile js` in their npm build script and then bundle via a bare
@@ -199,6 +213,9 @@ RUN OUT_DIR=$(cat /out-dir.txt); \
 ARG APPROVED_HASH=""
 RUN if [ -n "$APPROVED_HASH" ]; then \
       echo "approved-hash: $APPROVED_HASH" >> /build-info.log; \
+      git cat-file -e "$APPROVED_HASH^{commit}" 2>/dev/null \
+        || git fetch --quiet origin "$APPROVED_HASH" \
+        || echo "approved-hash: $APPROVED_HASH could not be fetched" >> /build-info.log; \
       for f in package.json package-lock.json yarn.lock pnpm-lock.yaml aube-lock.yaml; do \
         if [ -f "$f" ]; then \
           if git show "$APPROVED_HASH:$f" > "/tmp/approved-$f" 2>/dev/null; then \

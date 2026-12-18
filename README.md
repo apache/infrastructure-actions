@@ -474,6 +474,8 @@ Reading the `approval` status on a PR: **pending** (yellow) means the PR touches
 
 The script exits with code **1** (failure) when something is unexpectedly broken — for example, the action cannot be compiled, the rebuilt JavaScript is invalid, or required tools are missing. In all other cases it exits with code **0** and produces reviewable diffs: a large diff does not by itself cause an error (e.g. major version bumps will naturally have big diffs). It is always up to a human reviewer to inspect the output, assess the changes, and decide whether the update is safe to approve.
 
+If the commit is on no branch or tag of the action's repository, the script fetches it by SHA and checks it with the GitHub API before reviewing it. This happens when upstream force-pushes a branch past a pinned commit (`dtolnay/rust-toolchain` rebuilds its `stable` branch this way), but also for an "impostor" commit that exists only in a fork, which GitHub serves through the parent repository too. The commit gets a warning if GitHub verified its signature, its parent is on the default branch, and the signer has commits on that branch; otherwise verification fails.
+
 To verify a specific PR locally (non-interactively), use:
 
 ```bash

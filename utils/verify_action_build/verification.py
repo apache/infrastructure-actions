@@ -32,7 +32,7 @@ from .console import console
 from .diff_js import diff_js_files
 from .diff_node_modules import diff_node_modules
 from .diff_source import diff_approved_vs_new
-from .docker_build import build_in_docker
+from .docker_build import UNREACHABLE_MARKER, build_in_docker
 from .github_client import GitHubClient
 from .npm_registry_verify import verify_vendored_node_modules
 from .release_lookup import (
@@ -41,6 +41,7 @@ from .release_lookup import (
     is_source_detached,
     resolve_source_commit,
 )
+from .unreachable_commit import assess_unreachable_commit
 from .security import (
     analyze_action_metadata,
     analyze_binary_downloads_recursive,
@@ -196,6 +197,7 @@ def verify_single_action(
     lock_file_errors: list[str] = []
     in_tree_binary_errors: list[str] = []
     npm_registry_failed = False
+    unreachable_commit_failed = False
 
     # Detect source-detached release tags (orphan commits containing only
     # distributable artifacts) and resolve the default-branch source commit
@@ -248,6 +250,33 @@ def verify_single_action(
             cache=cache, show_build_steps=show_build_steps,
             source_commit_hash=source_commit_hash,
         )
+
+        if (work_dir / UNREACHABLE_MARKER).exists():
+            assessment = assess_unreachable_commit(org, repo, commit_hash, gh or GitHubClient())
+            unreachable_commit_failed = not assessment.ok
+            details = "\n".join(f"  - {escape(f)}" for f in assessment.findings)
+            verdict = (
+                "It looks like upstream's own commit left behind by a force-push; "
+                "confirm the signer is a maintainer."
+                if assessment.ok else
+                "It may be an impostor commit from a fork: do not approve it until "
+                "upstream confirms it."
+            )
+            colour = "yellow" if assessment.ok else "red"
+            console.print()
+            console.print(
+                Panel(
+                    f"[{colour}]Commit [bold]{commit_hash[:12]}[/bold] is on no branch or tag "
+                    f"of {org}/{repo}; it was fetched by SHA.\n{details}\n{verdict}[/{colour}]",
+                    border_style=colour,
+                    title="COMMIT ON NO BRANCH OR TAG",
+                )
+            )
+            checks_performed.append((
+                "Commit reachability",
+                "warn" if assessment.ok else "fail",
+                "on no branch or tag; " + "; ".join(assessment.findings),
+            ))
 
         # Paths from /kept-js.log are repo-root-relative (e.g. "dist/post.js").
         # diff_js indexes by paths relative to out_dir_name; diff_source indexes
@@ -645,6 +674,7 @@ def verify_single_action(
         and not lock_file_errors
         and not in_tree_binary_errors
         and not npm_registry_failed
+        and not unreachable_commit_failed
     )
 
     console.print()
@@ -705,6 +735,12 @@ def verify_single_action(
                 f"[red bold]{action_type} action — vendored node_modules do not "
                 f"match registry-published packages (modified or extra files, or "
                 f"integrity mismatch)[/red bold]"
+            )
+        elif unreachable_commit_failed:
+            fail_msg = (
+                f"[red bold]{action_type} action — commit {commit_hash[:12]} is on no "
+                f"branch or tag and could not be traced to upstream (possible impostor "
+                f"commit from a fork)[/red bold]"
             )
         else:
             fail_msg = f"[red bold]{action_type} action — verification failed[/red bold]"
