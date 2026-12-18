@@ -383,6 +383,9 @@ dart-lang/setup-dart:
     expires_at: 2027-02-06
   2286a0c042b44434fe26d292bbce8d34f7ec662b:
     tag: v1.8.2
+    expires_at: 2027-03-12
+  cee4e449d4fea02e63936d7de06aebedcd436e91:
+    tag: v1.9.0
 DavidAnson/markdownlint-cli2-action:
   21c1be1b93ad9ed58fa840aacc3f279cde2a72ff:
     tag: v24.2.0
