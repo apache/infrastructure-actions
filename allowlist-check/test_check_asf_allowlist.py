@@ -520,20 +520,20 @@ class TestApplyLockfile(unittest.TestCase):
         self.assertEqual(resolved, refs)
         self.assertEqual(locked_from, {})
 
-    def _run_main(self, allowlist):
+    def _run_main(self, allowlist, uses="astral-sh/setup-uv@v10.3.0"):
         allowlist_path = os.path.join(self.tmpdir, "allowlist.yml")
         with open(allowlist_path, "w") as f:
             f.write("".join(f"- {entry}\n" for entry in allowlist))
         with open(self.ci, "w") as f:
             f.write(
                 textwrap.dedent(
-                    """\
+                    f"""\
                     on: push
                     jobs:
                       build:
                         runs-on: ubuntu-latest
                         steps:
-                          - uses: astral-sh/setup-uv@v10.3.0
+                          - uses: {uses}
                     """
                 )
             )
@@ -573,6 +573,73 @@ class TestApplyLockfile(unittest.TestCase):
         code, output = self._run_main([f"astral-sh/setup-uv@{APPROVED_SHA}"])
         self.assertEqual(code, 1)
         self.assertIn(f"some/nested@{NESTED_SHA} is not on the ASF allowlist", output)
+
+    def _sub_path_lock(self):
+        self._write_lock(
+            f"""\
+            version: 'v0.0.3'
+            workflows:
+                '.github/workflows/ci.yml':
+                    - 'r-lib/actions@{APPROVED_SHA}'
+            dependencies:
+                'r-lib/actions@{APPROVED_SHA}':
+                    ref: 'v2.14.0'
+                    commit: 'sha1-{APPROVED_SHA}'
+                    uses:
+                        - 'r-lib/actions@{NESTED_SHA}'
+                'r-lib/actions@{NESTED_SHA}':
+                    ref: 'v2-branch'
+                    commit: 'sha1-{NESTED_SHA}'
+            """
+        )
+
+    def test_main_passes_sub_path_actions_locked_to_approved_commits(self):
+        self._sub_path_lock()
+        code, output = self._run_main(
+            [
+                f"r-lib/actions/setup-r@{APPROVED_SHA}",
+                f"r-lib/actions/setup-pandoc@{NESTED_SHA}",
+            ],
+            uses=f"r-lib/actions/setup-r@{APPROVED_SHA}",
+        )
+        self.assertEqual(code, 0, output)
+
+    def test_main_fails_sub_path_action_locked_to_unapproved_commit(self):
+        self._sub_path_lock()
+        code, output = self._run_main(
+            [f"r-lib/actions/setup-r@{APPROVED_SHA}"],
+            uses=f"r-lib/actions/setup-r@{APPROVED_SHA}",
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(f"r-lib/actions@{NESTED_SHA} is not on the ASF allowlist", output)
+
+    def test_main_fails_workflow_ref_allowed_only_for_a_sub_path(self):
+        self._sub_path_lock()
+        code, output = self._run_main(
+            [
+                f"r-lib/actions/setup-r@{APPROVED_SHA}",
+                f"r-lib/actions/setup-pandoc@{NESTED_SHA}",
+            ],
+            uses=f"r-lib/actions@{APPROVED_SHA}",
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(f"r-lib/actions@{APPROVED_SHA} is not on the ASF allowlist", output)
+
+    def test_main_passes_dependency_matching_allowlist_as_written(self):
+        self._write_lock(
+            f"""\
+            workflows: {{}}
+            dependencies:
+                'r-lib/actions/setup-r@{APPROVED_SHA}':
+                    ref: 'v2.14.0'
+                    commit: 'sha1-{APPROVED_SHA}'
+            """
+        )
+        code, output = self._run_main(
+            [f"r-lib/actions/setup-r@{APPROVED_SHA}"],
+            uses="actions/checkout@v4",
+        )
+        self.assertEqual(code, 0, output)
 
 
 class TestMainGhPrCommand(unittest.TestCase):
