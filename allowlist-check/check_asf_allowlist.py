@@ -268,7 +268,15 @@ def is_allowed(action_ref: str, allowlist: list[str]) -> bool:
 
 
 def repository_pattern(pattern: str) -> str:
-    """Drop the sub-path from an allowlist pattern, as actions.lock does."""
+    """Drop the sub-path from an allowlist pattern, as actions.lock does.
+
+    actions.lock records a dependency by the repository the runner downloads
+    (``r-lib/actions@<sha>``), not by the sub-path action that runs, so
+    entries that come only from the lockfile are also matched against these
+    patterns. The lockfile does not say which sub-path of a nested dependency
+    runs: an unreviewed sub-path used inside a locked composite at an allowed
+    commit passes this check, and only the runner rejects it, at job start.
+    """
     name, separator, ref = pattern.partition("@")
     return "/".join(name.split("/")[:2]) + separator + ref
 
