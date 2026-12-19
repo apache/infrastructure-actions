@@ -267,6 +267,20 @@ def is_allowed(action_ref: str, allowlist: list[str]) -> bool:
     return any(fnmatch.fnmatch(folded_ref, fold_ref_case(pattern)) for pattern in allowlist)
 
 
+def repository_pattern(pattern: str) -> str:
+    """Drop the sub-path from an allowlist pattern, as actions.lock does.
+
+    actions.lock records a dependency by the repository the runner downloads
+    (``r-lib/actions@<sha>``), not by the sub-path action that runs, so
+    entries that come only from the lockfile are also matched against these
+    patterns. The lockfile does not say which sub-path of a nested dependency
+    runs: an unreviewed sub-path used inside a locked composite at an allowed
+    commit passes this check, and only the runner rejects it, at job start.
+    """
+    name, separator, ref = pattern.partition("@")
+    return "/".join(name.split("/")[:2]) + separator + ref
+
+
 def load_expiry_map(actions_path: str) -> dict[str, datetime.date]:
     """Map each exactly-pinned, expiring allowlist ref to its expiry date.
 
@@ -457,8 +471,12 @@ def main():
 
     print(f"Checking {len(action_refs)} unique action ref(s) against the ASF allowlist:\n")
     violations = []
+    lockfile_allowlist = allowlist + [repository_pattern(pattern) for pattern in allowlist]
     for action_ref, filepaths in sorted(action_refs.items()):
-        allowed = is_allowed(action_ref, allowlist)
+        if filepaths == [lockfile_path]:
+            allowed = is_allowed(action_ref, lockfile_allowlist)
+        else:
+            allowed = is_allowed(action_ref, allowlist)
         owner = action_ref.split("/")[0]
         if owner.lower() in TRUSTED_OWNERS:
             reason = f"trusted owner ({owner})"

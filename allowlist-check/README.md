@@ -127,6 +127,12 @@ lockfile, and the ASF org allowlist is enforced against that commit. The check d
 - Every dependency in the lockfile is checked by its locked commit too, including actions that a locked composite
   action uses. The runner enforces the allowlist on those as well, so this catches a transitive violation before
   it becomes a startup failure.
+- The lockfile records a dependency by repository (`r-lib/actions@<sha>`), not by the sub-path action that runs
+  (`r-lib/actions/setup-r`). So an entry that comes only from the lockfile also passes when an allowlist pattern for
+  a sub-path of that repository allows the commit: `r-lib/actions/*@*` allows `r-lib/actions@<sha>`. A `uses:` line
+  is still checked exactly as written. Since the lockfile does not say which sub-path of a nested dependency runs, an
+  unreviewed sub-path action used inside a locked composite at an allowed commit passes this check; the runner still
+  rejects it when the job starts.
 
 A lockfile entry whose commit is missing or malformed is not trusted: its ref is checked as written.
 
