@@ -1,0 +1,46 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# js_download_exemptions.yml
+#
+# Reviewed false positives of verify-action-build's "unverified JS download"
+# check.  The download patterns are deliberately broad (any
+# `new HttpClient(`, `fetch(`, `axios(` ...), and narrowing them by heuristic
+# opens gaps an action author can aim for.  Instead, a maintainer reviews the
+# flagged file by hand and pins *that exact content* here.
+#
+# Each entry is pinned to the file's git blob SHA, so it covers later bumps
+# only while the file is byte-identical.  Any change to the file brings the
+# finding back for a fresh review.
+#
+# Get the blob SHA with:
+#   gh api 'repos/<org>/<repo>/contents/<path>?ref=<commit>' --jq .sha
+#
+# <path> is the path verify-action-build reports (relative to the action's
+# sub-path, if any).
+#
+# Format:
+#   org/repo:
+#     - path/to/file.ts@<40-hex blob sha>
+
+google-github-actions/auth:
+  # Abstract base class: constructs the @actions/http-client HttpClient for
+  # its subclasses and issues no request itself.  The subclasses
+  # (iamcredentials.ts, workload_identity_federation.ts) only postJson/post to
+  # Google STS / IAM endpoints and parse the JSON reply.  Reviewed in #1687.
+  - src/client/client.ts@64d58220bbc648cfccb5a4efce2675398d4d539d
