@@ -105,6 +105,7 @@
 - CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c
 - CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524
 - CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469
+- CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16
 - commit-check/commit-check-action@fd3d923eab0876650f261d2a75572e8161a9a58e
 - commit-check/commit-check-action@a61779784a953fd9047c001c102cfeac5cf26964
 - commit-check/commit-check-action@bcbadb3fec596872bcae51074d8fdbea15c02ba5
@@ -181,6 +182,7 @@
 - geekyeggo/delete-artifact@*
 - golangci/*@*
 - golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
+- golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6
 - google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
 - google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
 - google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1
