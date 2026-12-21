@@ -50,6 +50,7 @@
 - azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
 - azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c
 - azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+- azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
 - azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
 - azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e
 - azure/setup-kubectl@829323503d1be3d00ca8346e5391ca0b07a9ab0d
@@ -258,6 +259,7 @@
 - j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d
 - j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3
 - j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2
+- j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87
 - JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445
 - jasonetco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5
 - jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db

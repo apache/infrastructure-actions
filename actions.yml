@@ -119,6 +119,9 @@ azure/login:
     expires_at: 2027-01-16
   a641126d1b8aa4d1fa005f4f92df94a3a4c4c906:
     tag: v3.1.0
+    expires_at: 2027-03-15
+  dd104cccd42cbd608de2c6d3d0c5822097a29b4e:
+    tag: v3.1.1
 azure/setup-helm:
   9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310:
     tag: v5.0.1
@@ -752,6 +755,9 @@ j178/prek-action:
     expires_at: 2027-02-22
   ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2:
     tag: v3.1.2
+    expires_at: 2027-03-15
+  a823005f58e444f53aa44082571ac2cc45c38a87:
+    tag: v3.1.3
 JamesIves/github-pages-deploy-action:
   fa24774553152dd7873cd16ebd8d959b010c5445:
     tag: v4.9.0
