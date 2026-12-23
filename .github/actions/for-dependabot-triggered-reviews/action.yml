@@ -131,7 +131,7 @@ runs:
       if: false
     - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
       if: false
-    - uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+    - uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13  # v3.3.3
       if: false
     - uses: editorconfig-checker/action-editorconfig-checker@51f63319f592f97930c73d9c46184d20bd206393  # v3.0.0
       if: false
