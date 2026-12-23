@@ -1187,6 +1187,9 @@ scottbrenner/puppet-lint-action:
 securego/gosec:
   '*':
     keep: true
+seunggabi/fork-branch-cleanup:
+  7240e6298be6cd1821655613656ebf10c402e9dd:
+    tag: v1.1.0
 shivammathur/setup-php:
   '*':
     keep: true
