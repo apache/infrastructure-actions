@@ -925,6 +925,9 @@ The list is named after the organisation it describes, so `--org` other than `ap
 stored list of its own and discovers, rather than answering from apache's. `--include-archived`
 also falls through to discovery, because the stored list holds no archived repositories.
 
+Discovery always skips private repositories, even when your token can see them, because the list is
+published here. To sweep private repositories, name them in a local file passed with `--repos-file`.
+
 **It must be refreshed periodically.** A stored list only ages in one direction — repositories are
 created, archived, and adopt Actions after it was written — and a stale list fails silently,
 because the sweep reports totals across the repositories it was given without any way to know which

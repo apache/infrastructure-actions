@@ -144,6 +144,7 @@ query($org: String!, $after: String) {
         name
         isArchived
         isDisabled
+        isPrivate
         defaultBranchRef { name }
         pullRequests(states: OPEN) { totalCount }
         workflows: object(expression: "HEAD:.github/workflows") {
@@ -617,7 +618,11 @@ def report_pr_distribution(reporter: Reporter, open_pr_counts: list[int]) -> Non
 
 
 def discover_repos(client: GraphQLClient, reporter: Reporter, org: str, include_archived: bool) -> list[str]:
-    """Return every non-archived repo in the org that defines workflow files."""
+    """Return every public, non-archived repo in the org that defines workflow files.
+
+    Private repos are always skipped, even though the caller's token may see them: the
+    result gets written to a list that is committed to a public repository.
+    """
     repos: list[str] = []
     open_pr_counts: list[int] = []
     scanned = 0
@@ -641,6 +646,9 @@ def discover_repos(client: GraphQLClient, reporter: Reporter, org: str, include_
             page_number += 1
             for node in page["nodes"]:
                 scanned += 1
+                if node["isPrivate"]:
+                    skipped += 1
+                    continue
                 if node["isDisabled"] or (node["isArchived"] and not include_archived):
                     skipped += 1
                     continue
@@ -660,7 +668,7 @@ def discover_repos(client: GraphQLClient, reporter: Reporter, org: str, include_
             cursor = page["pageInfo"]["endCursor"]
     reporter.log(
         f"  {scanned} repos scanned, [bold]{len(repos)}[/] use GitHub Actions "
-        f"([dim]{skipped} archived, disabled or empty[/])",
+        f"([dim]{skipped} private, archived, disabled or empty[/])",
         "cyan",
     )
     report_pr_distribution(reporter, open_pr_counts)
