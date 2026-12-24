@@ -75,7 +75,7 @@ runs:
       if: false
     - uses: biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7  # v2.8.0
       if: false
-    - uses: burnett01/rsync-deployments@b8733f9f81fe2d9c29b756e57cd373429be7bae2  # 9.0.4
+    - uses: burnett01/rsync-deployments@eea155aea7bed53cd41c724362db5d4bb0020653  # 10
       if: false
     - uses: carabiner-dev/actions/ampel/verify@2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee  # v1.3.2
       if: false
