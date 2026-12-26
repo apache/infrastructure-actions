@@ -577,9 +577,6 @@ graalvm/setup-graalvm:
   aa9f8f0403ea5923f3136e7d965d41f98c28ac37:
     tag: v1.6.11
 gradle/actions/dependency-submission:
-  9c971963bec38e04b3d30dcc455b5382be2fdbfb:
-    tag: v6.3.0
-    expires_at: 2026-12-26
   3f5f9adaf7d9fecd50b5935e54106014257a94e6:
     tag: v6.4.0
     expires_at: 2027-01-21
@@ -594,9 +591,6 @@ gradle/actions/setup-gradle:
     # Projects have deliberately chosen to not use v6 of the setup-gradle action due to licensing model changes.
     # See https://github.com/apache/infrastructure-actions/pull/953
     keep: true
-  9c971963bec38e04b3d30dcc455b5382be2fdbfb:
-    tag: v6.3.0
-    expires_at: 2026-12-26
   3f5f9adaf7d9fecd50b5935e54106014257a94e6:
     tag: v6.4.0
     expires_at: 2027-01-21
