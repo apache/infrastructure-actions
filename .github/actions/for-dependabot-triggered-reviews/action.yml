@@ -137,7 +137,7 @@ runs:
       if: false
     - uses: endersonmenezes/free-disk-space@4516616667e257a13e9a7738695253958f4bb4c6  # v4.1.1
       if: false
-    - uses: erisu/apache-rat-action@30c94d10ed21e6f6fd5590dc5c158f58cae7a0dd  # v3.0.0
+    - uses: erisu/apache-rat-action@790ce60a5293b1a1529e30b642bc223a9f5de273  # v3.0.1
       if: false
     - uses: erisu/license-checker-action@04511f4c052b5773f11e1c65b42cda88235c62ae  # v2.1.0
       if: false
