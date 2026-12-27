@@ -169,7 +169,9 @@ without expiry warnings.
 
 Warnings are easy to miss, and a pin that expires unnoticed can break a workflow
 that is hard to rerun, such as one that publishes a release after its vote has
-passed. Set `fail-on-expiry` to turn the warnings into errors and fail the check:
+passed. Set `fail-on-expiry` to turn the warnings into errors and fail the check.
+The pin needs the same upgrade either way, but you can make it before anything
+breaks:
 
 ```yaml
 - uses: apache/infrastructure-actions/allowlist-check@main
@@ -186,6 +188,12 @@ on:
   schedule:
     - cron: "0 6 * * 1"
 ```
+
+GitHub runs schedules on the default branch only. Before you release from another
+branch, start the check there by hand (`workflow_dispatch`).
+
+The check doesn't replace automated updates, such as Dependabot. It catches the
+pins that those miss.
 
 ## Dependencies
 
