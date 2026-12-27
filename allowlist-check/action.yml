@@ -64,13 +64,13 @@ runs:
     - name: Fetch latest approved_patterns.yml and actions.yml from main
       shell: bash
       run: |
-        curl -sSfL \
+        curl -sSfL --retry 3 \
           "https://raw.githubusercontent.com/apache/infrastructure-actions/main/approved_patterns.yml" \
           -o "${{ runner.temp }}/approved_patterns.yml"
         # actions.yml carries the expires_at metadata used for expiry warnings.
         # Best-effort: if it can't be fetched, the check still runs, just
         # without expiry warnings.
-        curl -sSfL \
+        curl -sSfL --retry 3 \
           "https://raw.githubusercontent.com/apache/infrastructure-actions/main/actions.yml" \
           -o "${{ runner.temp }}/actions.yml" \
           || echo "::notice::Could not fetch actions.yml; expiry warnings disabled for this run."
