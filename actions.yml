@@ -176,6 +176,9 @@ burnett01/rsync-deployments:
     expires_at: 2027-02-01
   b8733f9f81fe2d9c29b756e57cd373429be7bae2:
     tag: 9.0.4
+    expires_at: 2027-03-22
+  eea155aea7bed53cd41c724362db5d4bb0020653:
+    tag: 10.0.0
 burrunan/gradle-cache-action:
   '*':
     keep: true
