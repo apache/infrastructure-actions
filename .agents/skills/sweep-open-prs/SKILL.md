@@ -62,7 +62,7 @@ gh pr list --repo apache/infrastructure-actions --limit 50 --json number,title,a
 Checks, collapsed to only what is NOT green:
 
 ```
-gh pr list --repo apache/infrastructure-actions --limit 50 --json number,isDraft,statusCheckRollup --jq '.[] | select(.isDraft | not) | "\(.number)\t" + ([.statusCheckRollup[] | . as $c | (if ($c.status // "COMPLETED") != "COMPLETED" then $c.status elif ($c.conclusion // "") != "" then $c.conclusion elif ($c.state // "") != "" then $c.state else "PENDING" end) as $s | select($s != "SUCCESS" and $s != "NEUTRAL" and $s != "SKIPPED") | "\($c.name // $c.context)=\($s)"] | if length==0 then "ALL GREEN" else join(" ") end)'
+gh pr list --repo apache/infrastructure-actions --limit 50 --json number,isDraft,statusCheckRollup --jq '.[] | select(.isDraft | not) | "\(.number)\t" + (if (.statusCheckRollup | length) == 0 then "NO CHECKS" else ([.statusCheckRollup[] | . as $c | (if ($c.status // "COMPLETED") != "COMPLETED" then $c.status elif ($c.conclusion // "") != "" then $c.conclusion elif ($c.state // "") != "" then $c.state else "PENDING" end) as $s | select($s != "SUCCESS" and $s != "NEUTRAL" and $s != "SKIPPED") | "\($c.name // $c.context)=\($s)"] | if length==0 then "ALL GREEN" else join(" ") end) end)'
 ```
 
 **Draft PRs are out of the sweep.** Both queries drop them with
@@ -75,6 +75,17 @@ belongs to the `StatusContext` shape instead. A query that reaches straight for
 `(.conclusion // .state)` therefore prints a bare `name=` for every check still
 running, which reads like a finding rather than "ask again in a minute". The
 query above reports `QUEUED` or `IN_PROGRESS` instead.
+
+**`NO CHECKS` is not green.** Nothing ran, usually because the workflows of a
+first-time contributor's PR wait for a maintainer's approval. Read the diff,
+then approve the runs once the maintainer confirms. List them with:
+
+```
+gh run list --repo apache/infrastructure-actions --status action_required --limit 50 --json databaseId,headBranch,headSha,workflowName --jq '.[] | "\(.databaseId)\t\(.headBranch)\t\(.headSha[:8])\t\(.workflowName)"'
+```
+
+Release each one with its own call:
+`gh api -X POST repos/apache/infrastructure-actions/actions/runs/<run-id>/approve`.
 
 Two states that are *not* verdicts, and must be re-queried rather than
 classified:
@@ -94,6 +105,7 @@ Bucket each PR on the observable fields alone:
 |---|---|---|
 | **Merge now** | `state=CLEAN`, `review=APPROVED`, all green | Merge on confirmation |
 | **Approve + merge** | all green, `review=REVIEW_REQUIRED`, author is dependabot or another person | Review, then approve + merge |
+| **Needs CI approval** | `NO CHECKS` | Read the diff, then approve the workflow runs on confirmation |
 | **Needs triage** | any check not green | Read the failing job before judging |
 | **Blocked on reviewer** | all green, `review=REVIEW_REQUIRED`, **maintainer is the author** | Cannot self-approve - nudge, do not attempt |
 | **Blocked on author** | `review=CHANGES_REQUESTED` | Waiting on the bump or an upstream fix |
@@ -236,6 +248,7 @@ Merging a PR they just approved in the same turn is the mid-flow exception.
 | Fetching `isDraft` without filtering on it | A draft that is `CLEAN` and approved lands in "Merge now" |
 | Reading `state=BLOCKED` as "broken" | Most of a healthy queue is `BLOCKED` pending one approval |
 | Classifying on a `mergeStateStatus: UNKNOWN` | Misses a PR that is actually ready; re-query first |
+| Reading `NO CHECKS` as green | A PR whose CI never ran looks ready to land |
 | Reading an unfinished check as a failure | A running check has no conclusion yet; re-query rather than triaging it |
 | Reading a `PENDING` `approval` status as stuck CI | It is waiting for a maintainer's approval, by design; nothing to re-run |
 | Offering to approve the maintainer's own PR | Impossible on GitHub; wastes a round-trip |
