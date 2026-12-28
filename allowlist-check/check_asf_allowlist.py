@@ -32,7 +32,9 @@ If a workflow lockfile exists (LOCKFILE_PATH, default
 .github/workflows/actions.lock), refs in locked workflows and every locked
 dependency are checked by their locked commit, as the runner does.
 
-Exits with code 1 if any action ref is not allowlisted.
+Exits with code 1 if any action ref is not allowlisted, or, when the
+FAIL_ON_EXPIRY environment variable is "true", if any allowlisted pin expires
+within EXPIRY_WARNING_DAYS days.
 """
 
 import datetime
@@ -408,13 +410,21 @@ def build_gh_pr_command(action_name: str, refs: list[str], repo_name: str) -> st
     )
 
 
-def emit_expiry_warnings(
-    action_refs: dict[str, list[str]], actions_path: str
-) -> None:
-    """Print GitHub ``::warning::`` annotations for soon-to-expire pins.
+def report_expiring_refs(
+    action_refs: dict[str, list[str]], actions_path: str, level: str = "warning"
+) -> int:
+    """Print GitHub annotations for soon-to-expire pins.
 
-    Best-effort and never fatal: a missing/unparseable ``actions.yml`` or a bad
-    ``EXPIRY_WARNING_DAYS`` value simply yields no warnings.
+    Best-effort: a missing/unparseable ``actions.yml`` yields no annotations,
+    and a bad ``EXPIRY_WARNING_DAYS`` value falls back to the default.
+
+    Args:
+        action_refs: Mapping of action ref -> files that use it.
+        actions_path: Path to the ``actions.yml`` source file.
+        level: Annotation level, ``warning`` or ``error``.
+
+    Returns:
+        int: Number of annotations printed.
     """
     try:
         warning_days = int(
@@ -428,7 +438,7 @@ def emit_expiry_warnings(
         action_refs, expiry_map, warning_days, datetime.date.today()
     )
     if not warnings:
-        return
+        return 0
 
     print(
         f"\n{len(warnings)} allowlisted ref(s) expiring within {warning_days} day(s) "
@@ -446,9 +456,10 @@ def emit_expiry_warnings(
                 f"(in {days_left} day(s))"
             )
         print(
-            f"::warning file={filepath}::{ref} is allowlisted but {detail}; "
+            f"::{level} file={filepath}::{ref} is allowlisted but {detail}; "
             "bump to a newer approved version to avoid a future CI failure."
         )
+    return len(warnings)
 
 
 def main():
@@ -493,10 +504,14 @@ def main():
             for filepath in filepaths:
                 violations.append((filepath, action_ref))
 
-    # Best-effort expiry warnings (never fail the build); shown whether or not
-    # there are hard violations, so projects get advance notice to bump pins.
+    # Shown whether or not there are hard violations, so projects get advance
+    # notice to bump pins. Expiring pins fail the check only on request.
+    fail_on_expiry = os.environ.get("FAIL_ON_EXPIRY", "").strip().lower() == "true"
+    expiring = 0
     if actions_path:
-        emit_expiry_warnings(action_refs, actions_path)
+        expiring = report_expiring_refs(
+            action_refs, actions_path, "error" if fail_on_expiry else "warning"
+        )
 
     if violations:
         print(
@@ -530,6 +545,8 @@ def main():
         sys.exit(1)
     else:
         print(f"All {len(action_refs)} unique action refs are on the ASF allowlist")
+        if fail_on_expiry and expiring:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

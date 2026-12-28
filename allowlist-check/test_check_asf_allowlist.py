@@ -26,6 +26,8 @@ from unittest.mock import patch
 
 import datetime
 
+import ruyaml
+
 from check_asf_allowlist import (
     apply_lockfile,
     build_gh_pr_command,
@@ -887,6 +889,39 @@ class TestMainExpiryWarnings(unittest.TestCase):
         self.assertIn("::warning", output)
         self.assertIn(f"some-org/some-action@{self.sha}", output)
         self.assertIn("expires on", output)
+
+    def test_expiry_does_not_fail_by_default(self):
+        with patch("sys.exit") as mock_exit:
+            self._run()
+        mock_exit.assert_not_called()
+
+    def test_fail_on_expiry_fails_the_check(self):
+        with (
+            patch.dict(os.environ, {"FAIL_ON_EXPIRY": "true", "EXPIRY_WARNING_DAYS": "30"}),
+            patch("sys.exit") as mock_exit,
+        ):
+            output = self._run()
+        mock_exit.assert_called_once_with(1)
+        self.assertIn("::error file=", output)
+        self.assertNotIn("::warning", output)
+        self.assertIn("(in 10 day(s))", output)
+
+    def test_fail_on_expiry_passes_outside_window(self):
+        with (
+            patch.dict(os.environ, {"FAIL_ON_EXPIRY": "true", "EXPIRY_WARNING_DAYS": "3"}),
+            patch("sys.exit") as mock_exit,
+        ):
+            output = self._run()
+        mock_exit.assert_not_called()
+        self.assertNotIn("::error", output)
+
+    def test_action_passes_fail_on_expiry_to_the_script(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "action.yml")
+        with open(path) as f:
+            action = ruyaml.YAML(typ="safe").load(f)
+        self.assertEqual(action["inputs"]["fail-on-expiry"]["default"], "false")
+        env = action["runs"]["steps"][-1]["env"]
+        self.assertEqual(env["FAIL_ON_EXPIRY"], "${{ inputs.fail-on-expiry }}")
 
     def test_no_warning_outside_window(self):
         with patch.dict(os.environ, {"EXPIRY_WARNING_DAYS": "3"}):
