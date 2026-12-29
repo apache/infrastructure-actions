@@ -78,3 +78,220 @@ def test_discovery_skips_private_repos(status, include_archived):
 
 def test_discovery_query_requests_privacy(status):
     assert "isPrivate" in status.REPO_PAGE_QUERY
+
+
+def sample_row(name="apache/spark", queued=1, running=1, **overrides):
+    return {
+        "repo": name,
+        "queued_jobs": queued,
+        "running_jobs": running,
+        "open_prs": 1,
+        "max_suites_on_a_commit": 1,
+        "source": "graphql",
+        "workflows": {},
+        **overrides,
+    }
+
+
+class RestClient:
+    """Serves one active run whose jobs are given as (status, labels) pairs."""
+
+    def __init__(self, jobs):
+        self.jobs = jobs
+
+    def rest(self, path):
+        if self.jobs is None:
+            return None
+        if "/jobs" in path:
+            return {"jobs": [{"status": state, "labels": labels} for state, labels in self.jobs]}
+        return {"workflow_runs": [{"id": 1, "name": "CI", "status": "in_progress"}]}
+
+
+@pytest.fixture
+def reporter(status):
+    return status.Reporter(Console(file=io.StringIO(), width=200), bars=False)
+
+
+def test_rest_recount_splits_jobs_by_label_set(status, reporter):
+    client = RestClient(
+        [
+            ("queued", ["ubuntu-latest"]),
+            ("in_progress", ["ubuntu-latest"]),
+            ("in_progress", ["ubuntu-slim"]),
+            ("queued", ["self-hosted", "linux"]),
+            ("queued", ["linux", "self-hosted"]),
+            ("queued", []),
+            ("completed", ["macos-latest"]),
+        ]
+    )
+
+    row = status.recount_over_rest(client, reporter, "apache", sample_row())
+
+    assert row["labels"] == {
+        "ubuntu-latest": {"queued": 1, "running": 1},
+        "ubuntu-slim": {"queued": 0, "running": 1},
+        "linux, self-hosted": {"queued": 2, "running": 0},
+        status.NO_LABEL: {"queued": 1, "running": 0},
+    }
+    assert (row["queued_jobs"], row["running_jobs"]) == (4, 2)
+
+
+@pytest.mark.parametrize(
+    "row, by_label, expected",
+    [
+        ({}, False, False),
+        ({}, True, True),
+        ({"queued": 0, "running": 0}, True, False),
+        ({"queued": 0, "running": 0, "open_prs": 9}, True, True),
+        ({"open_prs": 9}, False, True),
+        ({"max_suites_on_a_commit": 9}, False, True),
+    ],
+)
+def test_needs_recount(status, row, by_label, expected):
+    assert status.needs_recount(sample_row(**row), prs=3, suites=5, by_label=by_label) is expected
+
+
+def test_group_by_label_accounts_for_every_job(status, reporter):
+    counted = status.recount_over_rest(
+        RestClient([("queued", ["ubuntu-latest"]), ("in_progress", ["ubuntu-slim"])]),
+        reporter,
+        "apache",
+        sample_row("apache/airflow"),
+    )
+    failed = status.recount_over_rest(
+        RestClient(None), reporter, "apache", sample_row("apache/spark", queued=5, running=2)
+    )
+    rows = [status.with_labels(row) for row in (counted, failed)]
+
+    groups = status.group_by_label(rows)
+
+    assert [group["label"] for group in groups] == [
+        status.UNKNOWN_LABEL,
+        "ubuntu-latest",
+        "ubuntu-slim",
+    ]
+    assert groups[0]["repos"] == ["spark"]
+    assert sum(group["queued_jobs"] for group in groups) == 6
+    assert sum(group["running_jobs"] for group in groups) == 3
+
+
+def test_group_by_label_lists_heaviest_repo_first(status):
+    rows = [
+        sample_row("apache/a", labels={"ubuntu-latest": {"queued": 1, "running": 0}}),
+        sample_row("apache/b", labels={"ubuntu-latest": {"queued": 2, "running": 3}}),
+    ]
+
+    assert status.group_by_label(rows)[0]["repos"] == ["b", "a"]
+
+
+def test_pmc_rows_merge_labels(status):
+    rows = [
+        sample_row("apache/spark", labels={"ubuntu-latest": {"queued": 1, "running": 0}}),
+        sample_row("apache/spark-docker", labels={"ubuntu-latest": {"queued": 2, "running": 3}}),
+    ]
+
+    (group,) = status.group_by_pmc(rows)
+
+    assert group["labels"] == {"ubuntu-latest": {"queued": 3, "running": 3}}
+    assert rows[0]["labels"] == {"ubuntu-latest": {"queued": 1, "running": 0}}
+
+
+def test_by_label_rejects_no_rest_fallback(status, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["x", "--by-label", "--no-rest-fallback"])
+    with pytest.raises(SystemExit):
+        status.parse_args()
+
+
+def run_main(status, monkeypatch, tmp_path, *flags):
+    """Run a whole sweep of one repo whose GraphQL sample is complete."""
+    repos = tmp_path / "repos.txt"
+    repos.write_text("spark\n")
+    client = RestClient([("queued", ["ubuntu-latest"]), ("in_progress", ["ubuntu-slim"])])
+    client.remaining = client.points_spent = 1
+    monkeypatch.setattr(status, "GraphQLClient", lambda **_: client)
+    monkeypatch.setattr(status, "resolve_token", lambda _: None)
+    monkeypatch.setattr(status, "run_batch", lambda *_: [sample_row()])
+    monkeypatch.setattr("sys.argv", ["x", "--repos-file", str(repos), *flags])
+    assert status.main() == 0
+
+
+@pytest.mark.parametrize("extra", [[], ["--by-pmc"]])
+def test_main_by_label_json(status, monkeypatch, tmp_path, capsys, extra):
+    run_main(status, monkeypatch, tmp_path, "--json", "--by-label", *extra)
+
+    payload = status.json.loads(capsys.readouterr().out)
+
+    assert [row["label"] for row in payload["by_label"]] == ["ubuntu-latest", "ubuntu-slim"]
+    assert payload["by_queued"][0]["labels"]["ubuntu-slim"] == {"queued": 0, "running": 1}
+
+
+def test_main_without_by_label_is_unchanged(status, monkeypatch, tmp_path, capsys):
+    run_main(status, monkeypatch, tmp_path, "--json", "--prs", "0")
+
+    payload = status.json.loads(capsys.readouterr().out)
+
+    assert "by_label" not in payload
+    assert payload["by_queued"][0]["source"] == "rest"
+    assert "labels" not in payload["by_queued"][0]
+
+
+@pytest.mark.parametrize("extra", [[], ["--by-pmc"]])
+def test_main_by_label_tables_and_csv(status, monkeypatch, tmp_path, capsys, extra):
+    run_main(
+        status, monkeypatch, tmp_path, "--by-label", "--csv", str(tmp_path / "out.csv"), *extra
+    )
+
+    assert "RUNNER" in capsys.readouterr().err
+    by_label = (tmp_path / "out-by-label.csv").read_text().splitlines()
+    assert by_label == [
+        "label,queued_jobs,running_jobs,repos,repositories",
+        "ubuntu-latest,1,0,1,spark",
+        "ubuntu-slim,0,1,1,spark",
+        "TOTAL,1,1,1,labels=2",
+    ]
+    by_queued = (tmp_path / "out-by-queued.csv").read_text().splitlines()
+    assert by_queued[0].endswith(",labels")
+    assert by_queued[1].endswith(",ubuntu-latest=1/0; ubuntu-slim=0/1")
+    assert len({len(line) for line in status.csv.reader(by_queued)}) == 1
+
+
+def test_run_id_in_label_does_not_split_the_bucket(status, reporter):
+    """RunsOn and CodeBuild labels embed the run id, which would give every run its own row."""
+
+    class TwoRuns:
+        def rest(self, path):
+            if "/jobs" not in path:
+                return {
+                    "workflow_runs": [
+                        {"id": run_id, "name": "CI", "status": "in_progress"}
+                        for run_id in (52493605473, 52493605999)
+                    ]
+                }
+            run_id = path.split("/runs/")[1].split("/")[0]
+            return {"jobs": [{"status": "queued", "labels": [f"runs-on={run_id}/env=flex/cpu=2+4"]}]}
+
+    row = status.recount_over_rest(TwoRuns(), reporter, "apache", sample_row())
+
+    assert row["labels"] == {"runs-on=*/env=flex/cpu=2+4": {"queued": 2, "running": 0}}
+
+
+def test_labels_are_stripped_of_terminal_escapes(status, reporter):
+    """Anyone who can open a PR picks the label text, and it ends up on a terminal."""
+    client = RestClient([("queued", ["\x1b[2Jubuntu\r\n"])])
+
+    row = status.recount_over_rest(client, reporter, "apache", sample_row())
+
+    assert list(row["labels"]) == ["?[2Jubuntu??"]
+
+
+@pytest.mark.parametrize("label", ["=1+1", "+1", "-1", "@SUM(A1)"])
+def test_labels_cannot_start_a_csv_formula(status, reporter, tmp_path, label):
+    row = sample_row(labels={label: {"queued": 1, "running": 1}})
+    totals = {"queued_jobs": 1, "running_jobs": 1, "repos_active": 1}
+
+    status.write_label_csv(reporter, tmp_path / "l.csv", status.group_by_label([row]), totals)
+    status.write_csv(reporter, tmp_path / "r.csv", [row], totals, by_label=True)
+
+    for name, column in (("l.csv", 0), ("r.csv", -1)):
+        with open(tmp_path / name, newline="") as handle:
+            assert list(status.csv.reader(handle))[1][column].startswith(f"'{label}")
