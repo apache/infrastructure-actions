@@ -770,6 +770,11 @@ def run_batch(
     ]
 
 
+def printable(text: str) -> str:
+    """Replace control characters: a PR author picks its labels, and they reach a terminal."""
+    return "".join(char if char.isprintable() else "?" for char in text)
+
+
 def needs_recount(row: dict, prs: int, suites: int, by_label: bool) -> bool:
     """Report whether a repo's GraphQL sample has to be replaced by a REST re-count.
 
@@ -818,7 +823,7 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
             # providers (RunsOn, CodeBuild) embed the run id in the label; masking it keeps
             # every run from getting a bucket of its own.
             label = ", ".join(sorted(job.get("labels") or [])) or NO_LABEL
-            label = label.replace(str(run["id"]), "*")
+            label = printable(label.replace(str(run["id"]), "*"))
             counts = labels.setdefault(label, {"queued": 0, "running": 0})
             if job["status"] == "in_progress":
                 running += 1
@@ -973,6 +978,11 @@ def pmc_csv_row(row: dict) -> list:
     ]
 
 
+def csv_text(text: str) -> str:
+    """Quote text a spreadsheet would otherwise run as a formula."""
+    return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text
+
+
 def labels_cell(row: dict) -> str:
     """Flatten a label split into one CSV cell of `label=queued/running` entries."""
     return "; ".join(
@@ -1096,7 +1106,7 @@ def write_csv(
         writer.writerow((PMC_CSV_HEADER if by_pmc else CSV_HEADER) + (["labels"] if by_label else []))
         for row in rows:
             cells = pmc_csv_row(row) if by_pmc else csv_row(row)
-            writer.writerow(cells + ([labels_cell(row)] if by_label else []))
+            writer.writerow(cells + ([csv_text(labels_cell(row))] if by_label else []))
         total_row = ["TOTAL", totals["queued_jobs"], totals["running_jobs"]]
         if by_pmc:
             total_row += [
@@ -1121,7 +1131,7 @@ def write_label_csv(reporter: Reporter, path: str, rows: list[dict], totals: dic
         for row in rows:
             writer.writerow(
                 [
-                    row["label"],
+                    csv_text(row["label"]),
                     row["queued_jobs"],
                     row["running_jobs"],
                     len(row["repos"]),

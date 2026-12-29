@@ -273,3 +273,25 @@ def test_run_id_in_label_does_not_split_the_bucket(status, reporter):
     row = status.recount_over_rest(TwoRuns(), reporter, "apache", sample_row())
 
     assert row["labels"] == {"runs-on=*/env=flex/cpu=2+4": {"queued": 2, "running": 0}}
+
+
+def test_labels_are_stripped_of_terminal_escapes(status, reporter):
+    """Anyone who can open a PR picks the label text, and it ends up on a terminal."""
+    client = RestClient([("queued", ["\x1b[2Jubuntu\r\n"])])
+
+    row = status.recount_over_rest(client, reporter, "apache", sample_row())
+
+    assert list(row["labels"]) == ["?[2Jubuntu??"]
+
+
+@pytest.mark.parametrize("label", ["=1+1", "+1", "-1", "@SUM(A1)"])
+def test_labels_cannot_start_a_csv_formula(status, reporter, tmp_path, label):
+    row = sample_row(labels={label: {"queued": 1, "running": 1}})
+    totals = {"queued_jobs": 1, "running_jobs": 1, "repos_active": 1}
+
+    status.write_label_csv(reporter, tmp_path / "l.csv", status.group_by_label([row]), totals)
+    status.write_csv(reporter, tmp_path / "r.csv", [row], totals, by_label=True)
+
+    for name, column in (("l.csv", 0), ("r.csv", -1)):
+        with open(tmp_path / name, newline="") as handle:
+            assert list(status.csv.reader(handle))[1][column].startswith(f"'{label}")
