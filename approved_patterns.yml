@@ -210,7 +210,6 @@
 - gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6
 - gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
 - gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
-- gradle/develocity-actions/maven-publish-build-scan@4b276bd81fb55e2fcbae724c48699de57e2156eb
 - gradle/develocity-actions/maven-publish-build-scan@f852d93dada312948b1ba533226c28e05d756866
 - gradle/develocity-actions/maven-publish-build-scan@9d8792ab22712b19790c2abce53e9ebb2694c312
 - gradle/develocity-actions/maven-publish-build-scan@b8f7a85ff7bd4e08e804f3e5331e5c48b2e6eb17
@@ -221,7 +220,6 @@
 - gradle/develocity-actions/setup-docker@b8f7a85ff7bd4e08e804f3e5331e5c48b2e6eb17
 - gradle/develocity-actions/setup-docker@943a479a212bba581c53489a13a2dfe02973ece0
 - gradle/develocity-actions/setup-docker@884a7500a663acea401aa4a324b2b6aa361209fa
-- gradle/develocity-actions/setup-maven@4b276bd81fb55e2fcbae724c48699de57e2156eb
 - gradle/develocity-actions/setup-maven@f852d93dada312948b1ba533226c28e05d756866
 - gradle/develocity-actions/setup-maven@9d8792ab22712b19790c2abce53e9ebb2694c312
 - gradle/develocity-actions/setup-maven@b8f7a85ff7bd4e08e804f3e5331e5c48b2e6eb17
@@ -242,7 +240,6 @@
 - helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957
 - helm/chart-testing-action@6ec842c01de15ebb84c8627d2744a0c2f2755c9f
 - helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510
-- helm/kind-action@06c1ae10762d3b9c1644e7fe69596ae519e015a2
 - helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa
 - helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376
 - houseabsolute/actions-rust-cross@*
@@ -250,7 +247,6 @@
 - ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b
 - italia/publiccode-parser-action@0deab88c3f094aa12c5826e52ac2c4f176446821
 - italia/publiccode-parser-action@f370d239aa3ec57b819909b467ff77679b6dc721
-- j178/prek-action@4e14d07f9231acabce116ccfca13b13dd9755ece
 - j178/prek-action@1382ad72dea72f9d53832f2bcb65b3e87a947204
 - j178/prek-action@af4d4fcb6922b8e6f65c0426947125fcc38794ce
 - j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d
@@ -260,7 +256,6 @@
 - JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445
 - jasonetco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5
 - jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
-- jdx/mise-action@94c60b39bc2d90ab2f9bab27f38d3cc4812c1834
 - jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca
 - jdx/mise-action@9b200bcecbfd6303e69a4a261b2e09e3757440a7
 - jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde
@@ -353,7 +348,6 @@
 - potiuk/cancel-workflow-runs@*
 - pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd
 - PyO3/maturin-action@*
-- pypa/cibuildwheel@e090b81e30c4d855ea63bf4b6e59204c09a101ae
 - pypa/cibuildwheel@adba99c781d3746d38b3a09b1cf797965bcb7fe6
 - pypa/cibuildwheel@b3395e271a35f73dad77f21802abe9b986dfe299
 - pypa/cibuildwheel@8c2dcd2e96041a619f5ff03c9638d7941e2553a4

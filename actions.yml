@@ -609,9 +609,6 @@ gradle/actions/wrapper-validation:
   e8fca55a592a1b6a1217db26eec54c8faaf5aceb:
     tag: v6.5.0
 gradle/develocity-actions/maven-publish-build-scan:
-  4b276bd81fb55e2fcbae724c48699de57e2156eb:
-    tag: v2.3
-    expires_at: 2026-12-29
   f852d93dada312948b1ba533226c28e05d756866:
     tag: v2.4
     expires_at: 2027-01-12
@@ -642,9 +639,6 @@ gradle/develocity-actions/setup-docker:
   884a7500a663acea401aa4a324b2b6aa361209fa:
     tag: v2.8
 gradle/develocity-actions/setup-maven:
-  4b276bd81fb55e2fcbae724c48699de57e2156eb:
-    tag: v2.3
-    expires_at: 2026-12-29
   f852d93dada312948b1ba533226c28e05d756866:
     tag: v2.4
     expires_at: 2027-01-12
@@ -705,9 +699,6 @@ helm/chart-testing-action:
   720270857a28afd41e2426521a7801db09e9b510:
     tag: v2.9.0
 helm/kind-action:
-  06c1ae10762d3b9c1644e7fe69596ae519e015a2:
-    tag: v1.15.0
-    expires_at: 2026-12-29
   1544676c07bb3570fcb70166beaa07c4528fd4aa:
     tag: v1.15.1
     expires_at: 2027-01-28
@@ -729,9 +720,6 @@ italia/publiccode-parser-action:
   f370d239aa3ec57b819909b467ff77679b6dc721:
     tag: v1.7.0
 j178/prek-action:
-  4e14d07f9231acabce116ccfca13b13dd9755ece:
-    tag: v3.0.0
-    expires_at: 2026-12-29
   1382ad72dea72f9d53832f2bcb65b3e87a947204:
     tag: v3.0.1
     expires_at: 2027-01-11
@@ -758,9 +746,6 @@ jasonetco/create-an-issue:
 jdx/mise-action:
   5228313ee0372e111a38da051671ca30fc5a96db:
     keep: true
-  94c60b39bc2d90ab2f9bab27f38d3cc4812c1834:
-    tag: v5.1.0
-    expires_at: 2026-12-29
   2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca:
     tag: v5.1.1
     expires_at: 2027-01-09
@@ -1035,9 +1020,6 @@ PyO3/maturin-action:
   '*':
     keep: true
 pypa/cibuildwheel:
-  e090b81e30c4d855ea63bf4b6e59204c09a101ae:
-    tag: v4.2.1
-    expires_at: 2026-12-29
   adba99c781d3746d38b3a09b1cf797965bcb7fe6:
     tag: v4.3.0
     expires_at: 2027-01-03
