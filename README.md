@@ -770,6 +770,9 @@ uv run utils/actions-queue-status.py --repos-file <(echo airflow) --prs 25
 
 # Group the rows by PMC instead of by repository
 uv run utils/actions-queue-status.py --by-pmc
+
+# Split the jobs by the runner label they ask for
+uv run utils/actions-queue-status.py --by-label
 ```
 
 Output is two tables — repositories sorted by running jobs, and by queued jobs — plus a one-line
@@ -795,6 +798,7 @@ stay clean when stdout is piped or redirected.
 | `--workers N` | Batched queries in flight (default: 3). |
 | `--top N` | Rows shown per table (default: 25). |
 | `--by-pmc` | Group rows by PMC — the repository name's prefix before the first hyphen. The `Repos` column reads active / total. |
+| `--by-label` | Also split jobs by the runner labels they request (`ubuntu-latest`, `ubuntu-slim`, ...). Combines with `--by-pmc`; needs the REST re-count, so not with `--no-rest-fallback`. |
 | `--include-archived` | Include archived repositories. |
 | `--repos-file PATH` | Read repository names from this file instead of the stored list. `#` lines are ignored. |
 | `--save-repos PATH` | Write the discovered repository list to a file as well. |
@@ -905,6 +909,37 @@ podling's eventual PMC. For per-repository detail, drop the flag.
 The `Source` column is spent on the repository count instead, since which API counted a row is a
 per-repository fact that a PMC of several repositories can only blur. The CSV keeps it, reading
 `mixed` where a PMC's repositories were counted different ways.
+
+#### Splitting by Runner Label
+
+`--by-label` shows which kind of runner the jobs are waiting for or holding. It adds a third table,
+most queued first, with the repositories that use each label the most:
+
+```text
+Split by RUNNER label
+┏━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Runner label  ┃ Queued ┃ Running ┃ Repos ┃ Heaviest repositories ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│ ubuntu-latest │     40 │      95 │     2 │ airflow, spark        │
+│ ubuntu-slim   │      2 │      12 │     1 │ airflow               │
+├───────────────┼────────┼─────────┼───────┼───────────────────────┤
+│ TOTAL         │     42 │     107 │     2 │ 2 labels              │
+└───────────────┴────────┴─────────┴───────┴───────────────────────┘
+```
+
+In the two main tables the last column becomes each row's own split, as `label=queued/running`.
+With `--csv` the split is written to `<path>-by-label.csv` and the other two files gain a `labels`
+column; with `--json` it is under `by_label`, and each row gains `labels`.
+
+A job that asks for several labels is counted once, under the whole set (`linux, self-hosted`), so
+the split adds up to the totals. Some self-hosted providers put the run ID in the label; it is shown
+as `*` (`runs-on=*/env=flex/...`) so that their runs group together. Jobs that GitHub lists without labels appear as `(none)`, and those
+of a repository whose REST re-count failed as `(unknown)`.
+
+GraphQL does not expose runner labels, so this re-counts **every** repository with jobs over REST:
+one call per repository plus one per active run, on top of a normal sweep. Those counts can differ
+slightly from a run without the flag, because REST counts only GitHub Actions jobs while the GraphQL
+sample also sees check runs reported by other apps.
 
 #### The Stored Repository List
 

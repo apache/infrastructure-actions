@@ -43,7 +43,8 @@ Two phases, both GraphQL:
 2. Status — batch the surviving repos into aliased queries (one request covers many
    repos) and count check runs, which map one-to-one onto workflow jobs. A repo with
    more open PRs than the sample size cannot be covered that way, so those — and only
-   those — are re-counted exactly over REST.
+   those — are re-counted exactly over REST. --by-label sends every repo with jobs
+   through that pass, because only REST says which runner labels a job asked for.
 
 Progress and diagnostics go to stderr — a live progress bar per phase on a terminal, one
 line per step when the output is piped — so stdout stays clean for `--json`.
@@ -55,6 +56,7 @@ Usage:
     uv run utils/actions-queue-status.py --repos-file /tmp/repos.txt --top 40
     uv run utils/actions-queue-status.py --repos-file utils/apache-actions-repos.txt
     uv run utils/actions-queue-status.py --save-repos utils/apache-actions-repos.txt
+    uv run utils/actions-queue-status.py --by-label
     uv run utils/actions-queue-status.py --verbose
 """
 
@@ -200,6 +202,14 @@ PMC_CSV_HEADER = [
     "source",
     "repositories",
 ]
+
+LABEL_CSV_HEADER = ["label", "queued_jobs", "running_jobs", "repos", "repositories"]
+
+# Buckets for jobs with no label to report, so the per-label counts still add up to the
+# totals: REST listed the job without labels, or the repo's REST re-count failed and only
+# its label-less GraphQL sample is left.
+NO_LABEL = "(none)"
+UNKNOWN_LABEL = "(unknown)"
 
 
 class Tracker:
@@ -760,6 +770,23 @@ def run_batch(
     ]
 
 
+def needs_recount(row: dict, prs: int, suites: int, by_label: bool) -> bool:
+    """Report whether a repo's GraphQL sample has to be replaced by a REST re-count.
+
+    The GraphQL pass covered a repo exhaustively only if *both* of its sampling limits
+    held: no more open PRs than --prs, and no commit carrying more check suites than
+    --suites. Checking only the first is not enough — a repo with a single open PR can
+    still have a dozen suites on its head commit, and reading five of them under-counts
+    it badly.
+
+    Runner labels exist only in REST, so --by-label also needs every repo that has jobs,
+    however well the sample covered it. Idle repos have nothing to split and stay free.
+    """
+    if row.get("open_prs", 0) > prs or row.get("max_suites_on_a_commit", 0) > suites:
+        return True
+    return by_label and bool(row["queued_jobs"] or row["running_jobs"])
+
+
 def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: dict) -> dict:
     """Re-count one repo exactly over REST, for repos the PR window cannot cover.
 
@@ -776,6 +803,7 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
     active = [run for run in runs.get("workflow_runs", []) if run.get("status") in ACTIVE_RUN_STATES]
     queued = running = awaiting_approval = 0
     workflows: dict[str, int] = {}
+    labels: dict[str, dict[str, int]] = {}
     for run in active:
         if run["status"] in APPROVAL_RUN_STATES:
             awaiting_approval += 1
@@ -785,10 +813,19 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
         for job in jobs.get("jobs", []):
             if job["status"] not in {"queued", "in_progress"}:
                 continue
+            # The whole set is one bucket: a runner must match every label, and counting
+            # the job once per label would count it several times over. Some self-hosted
+            # providers (RunsOn, CodeBuild) embed the run id in the label; masking it keeps
+            # every run from getting a bucket of its own.
+            label = ", ".join(sorted(job.get("labels") or [])) or NO_LABEL
+            label = label.replace(str(run["id"]), "*")
+            counts = labels.setdefault(label, {"queued": 0, "running": 0})
             if job["status"] == "in_progress":
                 running += 1
+                counts["running"] += 1
             else:
                 queued += 1
+                counts["queued"] += 1
             name_of_run = run.get("name") or "?"
             workflows[name_of_run] = workflows.get(name_of_run, 0) + 1
     reporter.count("repos_recounted")
@@ -805,7 +842,41 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
         "runs_awaiting_approval": awaiting_approval,
         "source": "rest",
         "workflows": workflows,
+        "labels": labels,
     }
+
+
+def with_labels(row: dict) -> dict:
+    """Return the row with a label split, booking its jobs as unknown if REST gave none."""
+    if "labels" in row:
+        return row
+    counts = {"queued": row["queued_jobs"], "running": row["running_jobs"]}
+    return {**row, "labels": {UNKNOWN_LABEL: counts} if any(counts.values()) else {}}
+
+
+def labels_by_load(labels: dict[str, dict[str, int]]) -> list[tuple[str, dict[str, int]]]:
+    """Order a label split by total jobs, heaviest first, then by name."""
+    return sorted(labels.items(), key=lambda item: (-sum(item[1].values()), item[0]))
+
+
+def group_by_label(rows: list[dict]) -> list[dict]:
+    """Aggregate per-repo label splits into one row per label set, most queued first."""
+    groups: dict[str, dict] = {}
+    for row in rows:
+        name = row["repo"].split("/")[-1]
+        for label, counts in row["labels"].items():
+            group = groups.setdefault(
+                label, {"label": label, "queued_jobs": 0, "running_jobs": 0, "load": {}}
+            )
+            group["queued_jobs"] += counts["queued"]
+            group["running_jobs"] += counts["running"]
+            group["load"][name] = counts
+    for group in groups.values():
+        # Heaviest first, so the repos holding a label up survive the table's truncation.
+        group["repos"] = [name for name, _ in labels_by_load(group.pop("load"))]
+    return sorted(
+        groups.values(), key=lambda row: (-row["queued_jobs"], -row["running_jobs"], row["label"])
+    )
 
 
 def pmc_of(repo: str) -> str:
@@ -849,6 +920,12 @@ def group_by_pmc(rows: list[dict], population: list[str] | None = None) -> list[
         group["runs_awaiting_approval"] += row.get("runs_awaiting_approval", 0) or 0
         group["repos"].append(name)
         group["sources"].add(row.get("source", "graphql"))
+        if "labels" in row:
+            merged = group.setdefault("labels", {})
+            for label, counts in row["labels"].items():
+                total = merged.setdefault(label, {"queued": 0, "running": 0})
+                total["queued"] += counts["queued"]
+                total["running"] += counts["running"]
     for group in groups.values():
         group["repos"].sort()
         # A repo with jobs is by definition part of its PMC's estate, so the count can
@@ -894,6 +971,14 @@ def pmc_csv_row(row: dict) -> list:
         row["source"],
         "; ".join(row["repos"]),
     ]
+
+
+def labels_cell(row: dict) -> str:
+    """Flatten a label split into one CSV cell of `label=queued/running` entries."""
+    return "; ".join(
+        f"{label}={counts['queued']}/{counts['running']}"
+        for label, counts in labels_by_load(row["labels"])
+    )
 
 
 ASF_HEADER = """\
@@ -997,13 +1082,21 @@ def stored_repos_file(reporter: "Reporter", args: argparse.Namespace) -> Path | 
     return path
 
 
-def write_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict, by_pmc: bool = False) -> None:
+def write_csv(
+    reporter: Reporter,
+    path: str,
+    rows: list[dict],
+    totals: dict,
+    by_pmc: bool = False,
+    by_label: bool = False,
+) -> None:
     """Write one ordering of the snapshot as CSV."""
     with open(path, "w", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(PMC_CSV_HEADER if by_pmc else CSV_HEADER)
+        writer.writerow((PMC_CSV_HEADER if by_pmc else CSV_HEADER) + (["labels"] if by_label else []))
         for row in rows:
-            writer.writerow(pmc_csv_row(row) if by_pmc else csv_row(row))
+            cells = pmc_csv_row(row) if by_pmc else csv_row(row)
+            writer.writerow(cells + ([labels_cell(row)] if by_label else []))
         total_row = ["TOTAL", totals["queued_jobs"], totals["running_jobs"]]
         if by_pmc:
             total_row += [
@@ -1016,12 +1109,75 @@ def write_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict, by_
             ]
         else:
             total_row += ["", "", "", f"repos={totals['repos_active']}"]
-        writer.writerow(total_row)
+        writer.writerow(total_row + ([""] if by_label else []))
     reporter.success(f"Wrote {path} ({len(rows)} rows)")
 
 
+def write_label_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict) -> None:
+    """Write the per-label split as CSV."""
+    with open(path, "w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(LABEL_CSV_HEADER)
+        for row in rows:
+            writer.writerow(
+                [
+                    row["label"],
+                    row["queued_jobs"],
+                    row["running_jobs"],
+                    len(row["repos"]),
+                    "; ".join(row["repos"]),
+                ]
+            )
+        writer.writerow(
+            [
+                "TOTAL",
+                totals["queued_jobs"],
+                totals["running_jobs"],
+                totals["repos_active"],
+                f"labels={len(rows)}",
+            ]
+        )
+    reporter.success(f"Wrote {path} ({len(rows)} rows)")
+
+
+def render_label_table(reporter: Reporter, rows: list[dict], top: int, totals: dict) -> None:
+    """Print the per-label split as a rich table."""
+    table = Table(title="Split by RUNNER label", title_justify="left", title_style="bold")
+    table.add_column("Runner label", style="bold")
+    table.add_column("Queued", justify="right", style="yellow")
+    table.add_column("Running", justify="right", style="green")
+    table.add_column("Repos", justify="right")
+    table.add_column("Heaviest repositories", style="dim")
+    for row in rows[:top]:
+        table.add_row(
+            escape(row["label"]),
+            str(row["queued_jobs"]),
+            str(row["running_jobs"]),
+            str(len(row["repos"])),
+            escape(", ".join(row["repos"])[:50]),
+        )
+    table.add_section()
+    table.add_row(
+        "[bold]TOTAL[/]",
+        f"[bold]{totals['queued_jobs']}[/]",
+        f"[bold]{totals['running_jobs']}[/]",
+        f"[bold]{totals['repos_active']}[/]",
+        f"[dim]{len(rows)} label{'' if len(rows) == 1 else 's'}[/]",
+    )
+    if len(rows) > top:
+        table.caption = f"showing top {top} of {len(rows)} labels — raise --top for more"
+        table.caption_justify = "left"
+    reporter.console.print(table)
+
+
 def render_table(
-    reporter: Reporter, title: str, rows: list[dict], top: int, totals: dict, by_pmc: bool = False
+    reporter: Reporter,
+    title: str,
+    rows: list[dict],
+    top: int,
+    totals: dict,
+    by_pmc: bool = False,
+    by_label: bool = False,
 ) -> None:
     """Print one ordering of the snapshot as a rich table."""
     table = Table(title=title, title_justify="left", title_style="bold")
@@ -1033,20 +1189,23 @@ def render_table(
         # blur, so the grouped table spends the column on the repo count instead. The CSV
         # still carries it, as "mixed" where the repos disagree.
         table.add_column("Repos", justify="right")
-        table.add_column("Repositories", style="dim")
+        table.add_column("Labels (queued/running)" if by_label else "Repositories", style="dim")
     else:
         # The source column says how the row was counted: an exact REST re-count reads
         # differently from a GraphQL sample, so it is worth colouring the two apart.
         table.add_column("Source")
-        table.add_column("Workflows", style="dim")
+        table.add_column("Labels (queued/running)" if by_label else "Workflows", style="dim")
     for row in rows[:top]:
+        # Left whole rather than cut at 50 characters: a dropped label would read as a
+        # label with no jobs.
+        split = escape(labels_cell(row)) if by_label else ""
         if by_pmc:
             table.add_row(
                 row["pmc"],
                 str(row["queued_jobs"]),
                 str(row["running_jobs"]),
                 f"{len(row['repos'])} / {row['repos_total']}",
-                escape(", ".join(row["repos"])[:50]),
+                split or escape(", ".join(row["repos"])[:50]),
             )
             continue
         workflows = ", ".join(sorted(row["workflows"])) or "-"
@@ -1056,7 +1215,7 @@ def render_table(
             str(row["queued_jobs"]),
             str(row["running_jobs"]),
             f"[cyan]{source}[/]" if source == "rest" else f"[dim]{source}[/]",
-            escape(workflows[:50]),
+            split or escape(workflows[:50]),
         )
     # The org-wide total is printed once above the tables, which has scrolled away by the
     # time a long table has been read — so each table closes with it. When the table is
@@ -1119,6 +1278,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="group rows by PMC: the repo name's prefix before the first hyphen",
     )
+    parser.add_argument(
+        "--by-label",
+        action="store_true",
+        help="also split jobs by the runner labels they request (ubuntu-latest, ubuntu-slim, ...); "
+        "re-counts every repo with jobs over REST",
+    )
     parser.add_argument("--include-archived", action="store_true", help="include archived repos")
     parser.add_argument(
         "--repos-file",
@@ -1169,6 +1334,8 @@ def parse_args() -> argparse.Namespace:
             "--delete-cached-projects contradicts --include-archived: the stored list holds "
             "no archived repos, and the default sweep reads it as if none exist"
         )
+    if args.by_label and args.no_rest_fallback:
+        parser.error("--by-label contradicts --no-rest-fallback: only REST reports runner labels")
     return args
 
 
@@ -1240,20 +1407,14 @@ def main() -> int:
                         break
                     tracker.advance(detail=reporter.points_markup())
 
-    # The GraphQL pass covered a repo exhaustively only if *both* of its sampling limits
-    # held: no more open PRs than --prs, and no commit carrying more check suites than
-    # --suites. Checking only the first is not enough — a repo with a single open PR can
-    # still have a dozen suites on its head commit, and reading five of them under-counts
-    # it badly. Everything else is re-counted over REST, which is exact per repo.
     incomplete = [
-        row
-        for row in results
-        if row.get("open_prs", 0) > args.prs or row.get("max_suites_on_a_commit", 0) > args.suites
+        row for row in results if needs_recount(row, args.prs, args.suites, args.by_label)
     ]
     if incomplete and not args.no_rest_fallback:
         subtitle = (
             f"{len(incomplete)} repos with more than {args.prs} open PRs or more than "
             f"{args.suites} check suites on a commit"
+            + (", or with jobs to split by label" if args.by_label else "")
         )
         with reporter.phase("REST re-count", subtitle):
             exact_by_repo = {}
@@ -1276,6 +1437,13 @@ def main() -> int:
         # Says why the planned REST phase never appeared: the sample covered everything.
         reporter.log("  No REST re-count needed — the GraphQL sample covered every repo", "green")
 
+    if args.by_label:
+        results = [with_labels(row) for row in results]
+    else:
+        # Only the re-counted rows carry a split, so without the flag it would be partial.
+        for row in results:
+            row.pop("labels", None)
+
     active = [row for row in results if row["queued_jobs"] or row["running_jobs"]]
     grouped = group_by_pmc(active, repos)
     if args.by_pmc:
@@ -1286,6 +1454,7 @@ def main() -> int:
         rows = active
     by_running = sorted(rows, key=lambda row: (-row["running_jobs"], -row["queued_jobs"], row[key]))
     by_queued = sorted(rows, key=lambda row: (-row["queued_jobs"], -row["running_jobs"], row[key]))
+    by_label = group_by_label(active) if args.by_label else []
     totals = {
         "org": args.org,
         "repos_with_actions": len(results),
@@ -1298,7 +1467,10 @@ def main() -> int:
 
     if args.json:
         reporter.summary(client)
-        print(json.dumps({"totals": totals, "by_running": by_running, "by_queued": by_queued}, indent=2))
+        payload = {"totals": totals, "by_running": by_running, "by_queued": by_queued}
+        if args.by_label:
+            payload["by_label"] = by_label
+        print(json.dumps(payload, indent=2))
         return 0
 
     reporter.summary(client)
@@ -1311,12 +1483,20 @@ def main() -> int:
     )
     if truncated:
         console.print("[bold yellow]Counts are partial: the run stopped on the points budget.[/]")
-    render_table(reporter, "Sorted by RUNNING jobs", by_running, args.top, totals, args.by_pmc)
-    render_table(reporter, "Sorted by QUEUED jobs", by_queued, args.top, totals, args.by_pmc)
+    render_table(reporter, "Sorted by RUNNING jobs", by_running, args.top, totals, args.by_pmc, args.by_label)
+    render_table(reporter, "Sorted by QUEUED jobs", by_queued, args.top, totals, args.by_pmc, args.by_label)
+    if args.by_label:
+        render_label_table(reporter, by_label, args.top, totals)
 
     if args.csv:
-        write_csv(reporter, csv_path(args.csv, "by-running"), by_running, totals, args.by_pmc)
-        write_csv(reporter, csv_path(args.csv, "by-queued"), by_queued, totals, args.by_pmc)
+        write_csv(
+            reporter, csv_path(args.csv, "by-running"), by_running, totals, args.by_pmc, args.by_label
+        )
+        write_csv(
+            reporter, csv_path(args.csv, "by-queued"), by_queued, totals, args.by_pmc, args.by_label
+        )
+        if args.by_label:
+            write_label_csv(reporter, csv_path(args.csv, "by-label"), by_label, totals)
     return 0
 
 
