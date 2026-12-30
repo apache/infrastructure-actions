@@ -691,9 +691,6 @@ helm/chart-releaser-action:
   92c6b97fa9f664492a2592e0d1d80bc6bf378957:
     tag: v1.9.0
 helm/chart-testing-action:
-  6ec842c01de15ebb84c8627d2744a0c2f2755c9f:
-    tag: v2.8.0
-    expires_at: 2027-01-03
   720270857a28afd41e2426521a7801db09e9b510:
     tag: v2.9.0
 helm/kind-action:
