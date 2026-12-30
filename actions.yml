@@ -1119,9 +1119,9 @@ rust-lang/crates-io-auth-action:
     expires_at: 2027-01-14
   3268eb413133e2960fa4ae0e963ca76380c54cd9:
     tag: v1.0.6
-rustsec/audit-check:
-  69366f33c96575abad1ee0dba8212993eecbe998:
-    tag: v2.0.0
+rustsec/*:
+  '*':
+    keep: true
 sbt/setup-sbt:
   6158cb0903b8ceeae04f830055f3155e1b6a5ad7:
     tag: v1.5.11
