@@ -71,13 +71,11 @@ arduino/setup-protoc:
   '*':
     keep: true
 astral-sh/setup-uv:
-  # transitive: helm/chart-testing-action v2.8.0 (6ec842c0) pins this ref, so
-  # the canary has been red since v7.0.0 expired on 2026-06-27. Upstream main
-  # already moved to v10.1.0 (helm/chart-testing-action#223) but has cut no
-  # release yet (helm/chart-testing-action#220). Drop once a release lands.
+  # transitive: helm/chart-testing-action v2.9.0 (72027085) pins this ref.
+  # Let it expire once no approved chart-testing-action version needs it.
   c18668ad3cf93ea998bef934396af7bb5c839dc7:
     tag: v10.2.0
-    expires_at: 2027-01-03
+    expires_at: 2027-03-24
   1c37ad07a6a961277cf70c0d37d6f313000f5884:
     tag: v10.3.0
     expires_at: 2027-01-16
@@ -1158,12 +1156,14 @@ shogo82148/actions-setup-perl:
   '*':
     keep: true
 sigstore/cosign-installer:
+  # transitive: helm/chart-testing-action v2.9.0 (72027085) pins v4.1.2
+  # (6f9f1778). Let it expire once no approved chart-testing-action needs it.
   faadad0cce49287aee09b3a48701e75088a2c6ad:
     expires_at: 2026-12-31
     tag: v4.0.0
   6f9f17788090df1f26f669e9d70d6ae9567deba6:
     tag: v4.1.2
-    expires_at: 2027-01-30
+    expires_at: 2027-03-24
   756fe2d284c7292c4e9b62c8a28f1e5629c59532:
     tag: v4.1.3
     expires_at: 2027-02-19
