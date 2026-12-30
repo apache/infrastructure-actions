@@ -483,7 +483,7 @@ To verify a specific PR locally (non-interactively), use:
 uv run utils/verify-action-build.py --ci --from-pr 123
 ```
 
-The `--ci` flag skips all interactive prompts (auto-selects the newest approved version for diffing, auto-accepts exclusions, disables paging). The `--from-pr` flag extracts the action reference from the given PR number. It reads the commits the PR adds to `actions.yml`, including a commit that replaces another one (or a `'*'` entry) in place. If it cannot tell which action an added commit belongs to, or the diff does not match its own hunk headers, it fails rather than reporting nothing to verify.
+The `--ci` flag skips all interactive prompts (auto-selects the newest approved version for diffing, auto-accepts exclusions, disables paging). The `--from-pr` flag extracts the action reference from the given PR number. It reads the commits the PR adds to `actions.yml`, including a commit that replaces another one (or a `'*'` entry) in place. If it cannot tell which action an added commit belongs to, or the diff does not match its own hunk headers, it fails rather than reporting nothing to verify. When a PR adds several actions, all of them are checked even if one fails, and the run ends with a list of those that failed.
 
 Additional flags:
 - `--no-cache` — rebuild the Docker image from scratch without using the layer cache.

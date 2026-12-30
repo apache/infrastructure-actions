@@ -17,6 +17,7 @@
 # under the License.
 #
 import os
+import subprocess
 from unittest import mock
 
 import pytest
@@ -148,6 +149,46 @@ class TestMain:
         ):
             assert self._run_from_pr(IN_PLACE_DIFF) == 0
         assert verified == ["advanced-security/dismiss-alerts@" + NEW_SHA]
+
+    def _run_three_refs(self, outcomes):
+        """Run a PR adding three actions; each outcome is a result or an exception."""
+        diff = (
+            "diff --git a/actions.yml b/actions.yml\n"
+            "--- a/actions.yml\n"
+            "+++ b/actions.yml\n"
+            "@@ -0,0 +1,9 @@\n"
+        )
+        for name, char in (("one", "1"), ("two", "2"), ("three", "3")):
+            diff += f"+org/{name}:\n+  {char * 40}:\n+    tag: v1.0.0\n"
+        with mock.patch(
+            "verify_action_build.cli.verify_single_action", side_effect=outcomes,
+        ) as verify:
+            code = self._run_from_pr(diff)
+        return code, [call.args[0].split("@")[0] for call in verify.call_args_list]
+
+    def test_from_pr_checks_every_action_after_a_failure(self, capsys):
+        code, verified = self._run_three_refs([False, True, False])
+        assert code == 1
+        assert verified == ["org/one", "org/two", "org/three"]
+        summary = _stderr_text(capsys).split("2 of 3 actions failed verification")[1]
+        assert "org/one@" in summary
+        assert "org/two@" not in summary
+        assert "org/three@" in summary
+
+    @pytest.mark.parametrize(
+        "error", [subprocess.CalledProcessError(1, ["docker", "build"]), SystemExit(0)],
+    )
+    def test_from_pr_error_in_one_action_fails_but_checks_the_rest(self, error, capsys):
+        code, verified = self._run_three_refs([error, True, True])
+        assert code == 1
+        assert verified == ["org/one", "org/two", "org/three"]
+        assert "1 of 3 actions failed verification" in _stderr_text(capsys)
+
+    def test_from_pr_all_actions_pass(self, capsys):
+        code, verified = self._run_three_refs([True, True, True])
+        assert code == 0
+        assert len(verified) == 3
+        assert "failed verification" not in _stderr_text(capsys)
 
     def test_from_pr_unattributed_hash_fails(self, capsys):
         assert self._run_from_pr(SYNC_9462538D_DIFF) == 1
