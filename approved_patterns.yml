@@ -346,6 +346,7 @@
 - peaceiris/actions-hugo@*
 - peaceiris/actions-mdbook@*
 - peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9
+- peter-evans/create-or-update-comment@e9ce7558a3004160b6faead2e02f5b034f67f4ce
 - peter-evans/create-pull-request@*
 - phoenix-actions/test-reporting@7317eea6e13c47348dd0bb318669485157c518d6
 - pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
