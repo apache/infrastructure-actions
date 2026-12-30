@@ -59,6 +59,8 @@ runs:
       if: false
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       if: false
+    - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82  # v2.0.4
+      if: false
     - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
       if: false
     - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3.1.1
@@ -143,6 +145,8 @@ runs:
       if: false
     - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124  # v1.24.1
       if: false
+    - uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118  # v6.0.0
+      if: false
     - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6  # v10.0.0
       if: false
     - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77  # v3.1.0
@@ -225,6 +229,8 @@ runs:
       if: false
     - uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c  # v3.2.1
       if: false
+    - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90  # v1.7.0
+      if: false
     - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29  # v2.2.1
       if: false
     - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba  # v0.0.11
@@ -235,9 +241,15 @@ runs:
       if: false
     - uses: nwtgck/actions-netlify@d22a32a27c918fe470bbc562e984f80ec48c2668  # v4.0.0
       if: false
+    - uses: ocaml/setup-ocaml@ff66428f72b64472e749b22e0ad4dded4b2ddca6  # v3.9.1
+      if: false
     - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
       if: false
+    - uses: oracle-actions/setup-java@fff43251af9936a0e6a4d5d0946e14f1680e9b6b  # v1.5.0
+      if: false
     - uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff  # v4.9.1
+      if: false
+    - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
       if: false
     - uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9  # v5.0.0
       if: false
@@ -255,6 +267,8 @@ runs:
       if: false
     - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
       if: false
+    - uses: pytooling/actions/with-post-step@42e17fae05f224e5ac3d79d021a4e3577878efe5  # v4.2.2
+      if: false
     - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
       if: false
     - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f  # v2.2.0
@@ -269,6 +283,8 @@ runs:
       if: false
     - uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9  # v3.2.3
       if: false
+    - uses: scottbrenner/puppet-lint-action@e1d7a6f12f5fa61ad1ee7254d25c91e759297d0a
+      if: false
     - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       if: false
     - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa  # v4.1.0
@@ -282,6 +298,8 @@ runs:
     - uses: tcort/github-action-markdown-link-check@e047c5b37f24ab722bbef1a27b6fab7f96bc4068  # v1.1.3
       if: false
     - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337  # v6.3.2
+      if: false
+    - uses: testlens-app/setup-testlens@6b98511ce1346c7bf3edb23404008bfe57323c37  # v1.10.2
       if: false
     - uses: untitaker/hyperlink@9375bc4063712ad490d5eb3d54df0b6aade15e54  # 0.3.2
       if: false
