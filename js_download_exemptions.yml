@@ -38,6 +38,13 @@
 #   org/repo:
 #     - path/to/file.ts@<40-hex blob sha>
 
+awalsh128/cache-apt-pkgs-action:
+  # semantic-release config, used only when upstream cuts a release; the action
+  # runs dist/action/index.js.  The flagged fetch() reads a pull request's
+  # author from the GitHub API to credit them in the release notes.
+  # Reviewed in #1718.
+  - release.config.ts@fcb16bb044e818c1bacb087e98e121b29132d587
+
 google-github-actions/auth:
   # Abstract base class: constructs the @actions/http-client HttpClient for
   # its subclasses and issues no request itself.  The subclasses

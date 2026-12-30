@@ -255,8 +255,8 @@ carlosperate/arm-none-eabi-gcc-action:
   '*':
     keep: true
 chromaui/action:
-  9aca33c55a08693ae01e4242ffb6b4c9dea27cbd:
-    tag: v19.0.1
+  '*':
+    keep: true
 cicirello/javadoc-cleanup:
   '*':
     keep: true
@@ -430,8 +430,8 @@ DigitalPebble/aspen:
   e5a2a8d9ce9c22dbb615a2056048733b782a96c8:
     tag: v1.6.0
 dlang-community/setup-dlang:
-  # No version tag points to this commit; it was the head of the v2 branch on 2026-12-30.
-  5d239e99bc553874d9362e7e6aeeac9454b6789f:
+  '*':
+    keep: true
 docker/bake-action:
   018cb6412ab401ebaa809aa5f85966b74628600f:
     tag: v7.4.0
@@ -1006,8 +1006,8 @@ peaceiris/actions-hugo:
   '*':
     keep: true
 peaceiris/actions-mdbook:
-  ee69d230fe19748b7abf22df32acaa93833fad08:
-    tag: v2.0.0
+  '*':
+    keep: true
 peter-evans/create-or-update-comment:
   e8674b075228eee787fea43ef493e45ece1004c9:
     tag: v5.0.0
@@ -1234,12 +1234,8 @@ Swatinem/rust-cache:
   '*':
     keep: true
 swift-actions/setup-swift:
-  7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a:
-    tag: v2.4.0
-  # Pre-release used by opendal.
-  364295d9c23900ce04d4e5cc708387921b4e50f9:
-    tag: v3.0.0-beta.1
-    expires_at: 2027-03-30
+  '*':
+    keep: true
 taiki-e/install-action:
   '*':
     keep: true
