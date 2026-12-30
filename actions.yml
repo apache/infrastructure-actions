@@ -91,8 +91,14 @@ astral-sh/setup-uv:
   36300bab3f61b84e19f32b6bd26b7897f3c7e951:
     tag: v10.4.2
 awalsh128/cache-apt-pkgs-action:
-  '*':
-    keep: true
+  5902b33ae29014e6ca012c5d8025d4346556bd40:
+    tag: v1.4.3
+    expires_at: 2027-03-30
+  553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9:
+    tag: v1.6.3
+    expires_at: 2027-03-30
+  9b0ebd2696a96af6cadc7d8863f1facc97353a82:
+    tag: v2.0.4
 aws-actions/configure-aws-credentials:
   e1253824e5c10ff9df46874f81ed3ec929e19cfd:
     tag: v6.3.0
@@ -249,8 +255,8 @@ carlosperate/arm-none-eabi-gcc-action:
   '*':
     keep: true
 chromaui/action:
-  '*':
-    keep: true
+  9aca33c55a08693ae01e4242ffb6b4c9dea27cbd:
+    tag: v19.0.1
 cicirello/javadoc-cleanup:
   '*':
     keep: true
@@ -424,8 +430,8 @@ DigitalPebble/aspen:
   e5a2a8d9ce9c22dbb615a2056048733b782a96c8:
     tag: v1.6.0
 dlang-community/setup-dlang:
-  '*':
-    keep: true
+  # No version tag points to this commit; it was the head of the v2 branch on 2026-12-30.
+  5d239e99bc553874d9362e7e6aeeac9454b6789f:
 docker/bake-action:
   018cb6412ab401ebaa809aa5f85966b74628600f:
     tag: v7.4.0
@@ -517,8 +523,11 @@ erlef/setup-beam:
   54075bcc5e249e4758d363f27d099f55d843f124:
     tag: v1.24.1
 geekyeggo/delete-artifact:
-  '*':
-    keep: true
+  f275313e70c08f6120db482d7a6b98377786765b:
+    tag: v5.1.0
+    expires_at: 2027-03-30
+  176a747ab7e287e3ff4787bf8a148716375ca118:
+    tag: v6.0.0
 golangci/*:
   '*':
     keep: true
@@ -922,8 +931,8 @@ matlab-actions/setup-matlab:
   31e8a613854930ab264642ff7484d4461689f95c:
     tag: v3.2.1
 maxim-lobanov/setup-xcode:
-  '*':
-    keep: true
+  ed7a3b1fda3918c0306d1b724322adc0b8cc0a90:
+    tag: v1.7.0
 medyagh/setup-minikube:
   '*':
     keep: true
@@ -955,8 +964,8 @@ nwtgck/actions-netlify:
   d22a32a27c918fe470bbc562e984f80ec48c2668:
     tag: v4.0.0
 ocaml/setup-ocaml:
-  '*':
-    keep: true
+  ff66428f72b64472e749b22e0ad4dded4b2ddca6:
+    tag: v3.9.1
 olafurpg/setup-scala:
   '*':
     keep: true
@@ -964,14 +973,32 @@ opentofu/setup-opentofu:
   a1320f892987e89d278cc92dc5adc984fb93aca4:
     tag: v2.0.2
 oracle-actions/setup-java:
-  '*':
-    keep: true
+  fff43251af9936a0e6a4d5d0946e14f1680e9b6b:
+    tag: v1.5.0
 orhun/git-cliff-action:
   a9a95522b26fe6403f7bb24031f21fb573d0f5ff:
     tag: v4.9.1
 ossf/scorecard-action:
-  '*':
-    keep: true
+  08b4669551908b1024bb425080c797723083c031:
+    tag: v2.2.0
+    expires_at: 2027-03-30
+  0864cf19026789058feabb7e87baa5f140aac736:
+    tag: v2.3.1
+    expires_at: 2027-03-30
+  f49aabe0b5af0936a0987cfb85d86b75731b0186:
+    tag: v2.4.1
+    expires_at: 2027-03-30
+  05b42c624433fc40578a4040d5cf5e36ddca8cde:
+    tag: v2.4.2
+    expires_at: 2027-03-30
+  2d1146689b8cda280b9bc96326124645441f03bc:
+    tag: v2.4.4
+    expires_at: 2027-03-30
+  fa7117db83c52d787ae5a89f350999701505d78e:
+    tag: v2.5.0
+    expires_at: 2027-03-30
+  23f22cd43608bae7a1f1fa2603d7314dee9538a5:
+    tag: v2.6.0
 peaceiris/actions-gh-pages:
   '*':
     keep: true
@@ -979,8 +1006,8 @@ peaceiris/actions-hugo:
   '*':
     keep: true
 peaceiris/actions-mdbook:
-  '*':
-    keep: true
+  ee69d230fe19748b7abf22df32acaa93833fad08:
+    tag: v2.0.0
 peter-evans/create-or-update-comment:
   e8674b075228eee787fea43ef493e45ece1004c9:
     tag: v5.0.0
@@ -1039,8 +1066,8 @@ pypa/gh-action-pypi-publish:
   7245906fb61fa33a13554f9d5fb856fe61758086:
     tag: v1.14.3
 pytooling/actions/with-post-step:
-  '*':
-    keep: true
+  42e17fae05f224e5ac3d79d021a4e3577878efe5:
+    tag: v4.2.2
 quarto-dev/quarto-actions/*:
   '*':
     keep: true
@@ -1092,9 +1119,9 @@ rust-lang/crates-io-auth-action:
     expires_at: 2027-01-14
   3268eb413133e2960fa4ae0e963ca76380c54cd9:
     tag: v1.0.6
-rustsec/*:
-  '*':
-    keep: true
+rustsec/audit-check:
+  69366f33c96575abad1ee0dba8212993eecbe998:
+    tag: v2.0.0
 sbt/setup-sbt:
   6158cb0903b8ceeae04f830055f3155e1b6a5ad7:
     tag: v1.5.11
@@ -1123,8 +1150,8 @@ scalacenter/sbt-dependency-submission:
   d84eef4c09e633bcf5f113bcad7fd5e9af1baee9:
     tag: v3.2.3
 scottbrenner/puppet-lint-action:
-  '*':
-    keep: true
+  # No version tag points to this commit.
+  e1d7a6f12f5fa61ad1ee7254d25c91e759297d0a:
 shivammathur/setup-php:
   '*':
     keep: true
@@ -1207,8 +1234,12 @@ Swatinem/rust-cache:
   '*':
     keep: true
 swift-actions/setup-swift:
-  '*':
-    keep: true
+  7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a:
+    tag: v2.4.0
+  # Pre-release used by opendal.
+  364295d9c23900ce04d4e5cc708387921b4e50f9:
+    tag: v3.0.0-beta.1
+    expires_at: 2027-03-30
 taiki-e/install-action:
   '*':
     keep: true
@@ -1222,8 +1253,16 @@ test-summary/action:
   '*':
     keep: true
 testlens-app/setup-testlens:
-  '*':
-    keep: true
+  # Used on the grails-core 7.0.x and 7.1.x branches.
+  d96a555133c275a00949d2cc77b70fe9a4242ebf:
+    tag: v1.9.2
+    expires_at: 2027-03-30
+  # Used on the grails-core 9.0.x and 10.0.x branches.
+  89edf53f781ac41833b4bc74d0e19a5315c79c67:
+    tag: v1.10.0
+    expires_at: 2027-03-30
+  6b98511ce1346c7bf3edb23404008bfe57323c37:
+    tag: v1.10.2
 untitaker/hyperlink:
   9375bc4063712ad490d5eb3d54df0b6aade15e54:
     tag: 0.3.2
