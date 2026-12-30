@@ -251,7 +251,7 @@ runs:
       if: false
     - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
       if: false
-    - uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9  # v5.0.0
+    - uses: peter-evans/create-or-update-comment@e9ce7558a3004160b6faead2e02f5b034f67f4ce  # v5.0.2
       if: false
     - uses: phoenix-actions/test-reporting@7317eea6e13c47348dd0bb318669485157c518d6  # v16
       if: false
