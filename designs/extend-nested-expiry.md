@@ -58,6 +58,9 @@ uses. Then, for each nested version on the list:
 - Dates only move later. `keep: true` entries are left alone.
 - `no_extend: true` on an entry opts it out, for a date shortened on purpose. The run logs it.
 
+Followed: `$/path` references, which mean the same repository at the same commit. The allow list
+does not cover them, but it does cover the actions they use in turn.
+
 Skipped: local (`./`) and `docker://` references, owners that are always allowed, and nested
 actions covered by a `*` entry.
 
@@ -74,11 +77,11 @@ failed `main` runs to Slack and reminds daily.
 The job holds the token that pushes to `main`. Downloaded files are only parsed as text, never run,
 and never supply a value written to `actions.yml`: they only select which existing entry to extend.
 
-## Left to the builder
+## Implementation
 
-- Where the code lives (expected: `gateway/`, reusing the parser in `utils/verify_action_build`).
-- `fetch_action_yml` returns `None` for both "missing" and "network error"; these must be told
-  apart here.
+Settled while building: the code is `gateway/nested_expiry.py`. It does not reuse
+`utils/verify_action_build`, whose line-based parser also matches commented-out examples and whose
+`fetch_action_yml` returns `None` for both "missing" and "network error".
 
 ## Done when
 

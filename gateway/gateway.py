@@ -39,10 +39,12 @@ class RefDetails(TypedDict):
     Attributes:
         expires_at: After this date the reference will be removed
         keep: Optional flag to retain the reference, regardless of expiry, and not start the clock on expiry when new tags appear
+        no_extend: Optional flag to let the reference expire even if another listed action uses it, see nested_expiry.py
     """
 
     expires_at: date
     keep: NotRequired[bool]
+    no_extend: NotRequired[bool]
     tag: NotRequired[str]
     # Action tags check: Ignore invalid Git SHA and GitHub API errors.
     # Some actions are allowed to use branches.
