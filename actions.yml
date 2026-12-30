@@ -1295,3 +1295,6 @@ zizmorcore/zizmor-action:
     expires_at: 2027-02-19
   1b4550e929643b8b26a62303c6bd64814271a4f1:
     tag: v0.9.2
+    expires_at: 2027-03-24
+  1e39f8d373aa54ec2f761ee0c382a90848d21b38:
+    tag: v0.10.0
