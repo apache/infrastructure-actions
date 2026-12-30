@@ -29,10 +29,10 @@ from rich.table import Table
 from .action_ref import fetch_file_from_github, parse_action_ref
 from .approved_actions import find_approved_versions, show_approved_versions, show_commits_between
 from .console import console
-from .diff_js import diff_js_files
+from .diff_js import diff_js_files, rebuild_produced_no_js
 from .diff_node_modules import diff_node_modules
 from .diff_source import diff_approved_vs_new
-from .docker_build import build_in_docker
+from .docker_build import build_in_docker, build_log_excerpt
 from .github_client import GitHubClient
 from .npm_registry_verify import verify_vendored_node_modules
 from .release_lookup import (
@@ -193,6 +193,7 @@ def verify_single_action(
     non_js_warnings: list[str] = []
     checked_actions: list[dict] = []
     matched_with_approved_lockfile = False
+    build_failed = False
     binary_download_failures: list[str] = []
     lock_file_errors: list[str] = []
     in_tree_binary_errors: list[str] = []
@@ -528,6 +529,21 @@ def verify_single_action(
                 original_dir, rebuilt_dir, org, repo, commit_hash, out_dir_name,
                 kept_files=kept_out_dir_paths,
             )
+            build_failed = not all_match and rebuild_produced_no_js(
+                original_dir, rebuilt_dir, kept_files=kept_out_dir_paths,
+            )
+            if build_failed:
+                log_title, log_lines = build_log_excerpt(work_dir)
+                console.print()
+                console.print(
+                    Panel(
+                        "[red bold]The rebuild produced no compiled JS, so there is nothing "
+                        "to compare the published files with.[/red bold]\n\n"
+                        + (escape("\n".join(log_lines)) or "(no log)"),
+                        border_style="red",
+                        title=f"REBUILD FAILED: {log_title}",
+                    )
+                )
 
             # If no compiled JS was found in dist/ but node_modules is vendored,
             # verify node_modules instead
@@ -623,6 +639,8 @@ def verify_single_action(
                     "fail",
                     "only matches with approved lock files (devDeps changed)",
                 )
+            elif build_failed:
+                js_status, js_detail = "fail", "rebuild failed: no compiled JS produced"
             else:
                 js_status, js_detail = "fail", "DIFFERENCES DETECTED"
             checks_performed.append(("JS build verification", js_status, js_detail))
@@ -710,6 +728,11 @@ def verify_single_action(
                     "[red bold]Compiled JS only matches when rebuilt with the "
                     "previously approved version's lock files — devDependencies "
                     "changed and dist/ was not rebuilt[/red bold]"
+                )
+            elif build_failed:
+                fail_msg = (
+                    "[red bold]The action could not be rebuilt, so its compiled JS is "
+                    "unverified (see REBUILD FAILED above)[/red bold]"
                 )
             else:
                 fail_msg = "[red bold]Differences detected between published and rebuilt JS[/red bold]"
