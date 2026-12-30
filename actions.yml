@@ -480,9 +480,6 @@ dtolnay/rust-toolchain:
   # review rather than being smuggled in as a CI fix.
   4cda84d5c5c54efe2404f9d843567869ab1699d4:
     keep: true
-easimon/maximize-build-space:
-  '*':
-    keep: true
 editorconfig-checker/action-editorconfig-checker:
   51f63319f592f97930c73d9c46184d20bd206393:
     tag: v3.0.0
@@ -699,9 +696,6 @@ helm/kind-action:
     expires_at: 2027-01-28
   ea822c7bf1874f08e5a491df991c228edffc3376:
     tag: v1.15.2
-houseabsolute/actions-rust-cross:
-  '*':
-    keep: true
 ilammy/msvc-dev-cmd:
   '*':
     keep: true
@@ -1044,16 +1038,7 @@ pypa/gh-action-pypi-publish:
     expires_at: 2027-01-14
   7245906fb61fa33a13554f9d5fb856fe61758086:
     tag: v1.14.3
-pyTooling/Actions:
-  '*':
-    keep: true
-pytooling/actions:
-  '*':
-    keep: true
 pytooling/actions/with-post-step:
-  '*':
-    keep: true
-quarto-dev/quarto-actions:
   '*':
     keep: true
 quarto-dev/quarto-actions/*:
@@ -1065,9 +1050,6 @@ r-lib/actions/*:
 reactivecircus/android-emulator-runner:
   a421e43855164a8197daf9d8d40fe71c6996bb0d:
     tag: v2.38.0
-readthedocs/actions:
-  '*':
-    keep: true
 readthedocs/actions/preview:
   '*':
     keep: true
@@ -1141,9 +1123,6 @@ scalacenter/sbt-dependency-submission:
   d84eef4c09e633bcf5f113bcad7fd5e9af1baee9:
     tag: v3.2.3
 scottbrenner/puppet-lint-action:
-  '*':
-    keep: true
-securego/gosec:
   '*':
     keep: true
 shivammathur/setup-php:
@@ -1245,9 +1224,6 @@ test-summary/action:
 testlens-app/setup-testlens:
   '*':
     keep: true
-TobKed/label-when-approved-action:
-  '*':
-    keep: true
 untitaker/hyperlink:
   9375bc4063712ad490d5eb3d54df0b6aade15e54:
     tag: 0.3.2
@@ -1263,9 +1239,6 @@ vapier/coverity-scan-action:
 vimtor/action-zip:
   5f1c4aa587ea41db1110df6a99981dbe19cee310:
     tag: v1
-vishalsinha21/dynamic-checklist:
-  '*':
-    keep: true
 zizmorcore/zizmor-action:
   cc914d7f3750a2d13d75c7f184a1060aa0e9d482:
     tag: v0.6.4
