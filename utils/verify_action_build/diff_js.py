@@ -42,6 +42,20 @@ def _collect_compiled_js(base: Path) -> set[Path]:
     return found
 
 
+def rebuild_produced_no_js(
+    original_dir: Path, rebuilt_dir: Path, kept_files: set[Path] | None = None,
+) -> bool:
+    """True if there was compiled JS to rebuild and the build recreated none.
+
+    That is a build that failed, not one that made different code.  Files in
+    *kept_files* were never deleted, so they say nothing about the build.
+    """
+    kept_files = kept_files or set()
+    return bool(_collect_compiled_js(original_dir) - kept_files) and not (
+        _collect_compiled_js(rebuilt_dir) - kept_files
+    )
+
+
 def is_minified(content: str) -> bool:
     """Check if JS content appears to be minified.
 

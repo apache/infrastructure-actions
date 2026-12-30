@@ -269,25 +269,27 @@ RUN if [ "$(cat /has-node-modules.txt)" = "true" ]; then \
       mkdir /rebuilt-node-modules; \
     fi
 
-# Detect and install with the correct package manager (in the build directory)
+# Detect and install with the correct package manager (in the build directory).
+# A failed install or build does not stop the image build: the logs are kept so
+# that docker_build.py can show why nothing was rebuilt.
 RUN BUILD_DIR=$(cat /build-dir.txt); \
     cd "$BUILD_DIR" && \
     if [ -f yarn.lock ]; then \
       corepack prepare --activate 2>/dev/null; \
-      yarn install 2>/dev/null || true; \
+      yarn install > /install.log 2>&1 || echo install > /install-failed.txt; \
       echo "pkg-manager: yarn (in $BUILD_DIR)" >> /build-info.log; \
     elif [ -f pnpm-lock.yaml ]; then \
       corepack prepare --activate 2>/dev/null; \
-      pnpm install 2>/dev/null || true; \
+      pnpm install > /install.log 2>&1 || echo install > /install-failed.txt; \
       echo "pkg-manager: pnpm (in $BUILD_DIR)" >> /build-info.log; \
     elif [ -f aube-lock.yaml ]; then \
       cp aube-lock.yaml pnpm-lock.yaml; \
       corepack prepare --activate 2>/dev/null; \
-      pnpm install --no-frozen-lockfile 2>/dev/null || true; \
+      pnpm install --no-frozen-lockfile > /install.log 2>&1 || echo install > /install-failed.txt; \
       rm -f pnpm-lock.yaml; \
       echo "pkg-manager: pnpm via aube-lock.yaml (in $BUILD_DIR)" >> /build-info.log; \
     else \
-      npm ci 2>/dev/null || npm install 2>/dev/null || true; \
+      { npm ci || npm install; } > /install.log 2>&1 || echo install > /install-failed.txt; \
       echo "pkg-manager: npm (in $BUILD_DIR)" >> /build-info.log; \
     fi
 
@@ -314,19 +316,19 @@ RUN OUT_DIR=$(cat /out-dir.txt); \
     has_output() { [ -d "$OUT_DIR" ] && find "$OUT_DIR" \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -print -quit | grep -q .; }; \
     BUILD_DONE=false; \
     if [ "$BUILD_DONE" = "false" ] && { [ -f deno.json ] || [ -f deno.jsonc ]; }; then \
-      if deno task bundle 2>/dev/null; then \
+      if deno task bundle >> /build.log 2>&1; then \
         echo "build-step: deno task bundle" >> /build-info.log; \
         if has_output; then BUILD_DONE=true; fi; \
       fi; \
     fi && \
-    if [ "$BUILD_DONE" = "false" ] && [ -x build ] && ./build dist 2>/dev/null; then \
+    if [ "$BUILD_DONE" = "false" ] && [ -x build ] && ./build dist >> /build.log 2>&1; then \
       echo "build-step: ./build dist" >> /build-info.log; \
       if has_output; then BUILD_DONE=true; fi; \
     fi && \
     if [ "$BUILD_DONE" = "false" ]; then \
       cd "$BUILD_DIR" && \
       for step in all build package start; do \
-        if $RUN_CMD run "$step" 2>/dev/null; then \
+        if $RUN_CMD run "$step" >> /build.log 2>&1; then \
           echo "build-step: $RUN_CMD run $step (in $BUILD_DIR)" >> /build-info.log; \
           cd /action && \
           if [ "$BUILD_DIR" != "." ] && [ -d "$BUILD_DIR/$OUT_DIR" ] && [ ! -d "$OUT_DIR" ]; then \
@@ -339,7 +341,7 @@ RUN OUT_DIR=$(cat /out-dir.txt); \
       done && \
       if [ "$BUILD_DONE" = "false" ]; then \
         cd "$BUILD_DIR" && \
-        if npx ncc build --source-map 2>/dev/null; then \
+        if npx ncc build --source-map >> /build.log 2>&1; then \
           echo "build-step: npx ncc build --source-map (in $BUILD_DIR)" >> /build-info.log; \
         fi && \
         cd /action && \
