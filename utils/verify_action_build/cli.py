@@ -205,15 +205,32 @@ def main() -> None:
             _exit(0)
         for ref in action_refs:
             console.print(f"  Extracted action reference from PR #{args.from_pr}: [bold]{ref}[/bold]")
-        passed = all(
-            verify_single_action(
-                ref, gh=gh, ci_mode=ci_mode, cache=cache,
-                show_build_steps=show_build_steps,
-                check_binary_downloads=check_binary_downloads,
+        # Check every action even after one fails, so that a PR adding several
+        # shows all its problems in one run.
+        failed = []
+        for ref in action_refs:
+            try:
+                passed = verify_single_action(
+                    ref, gh=gh, ci_mode=ci_mode, cache=cache,
+                    show_build_steps=show_build_steps,
+                    check_binary_downloads=check_binary_downloads,
+                )
+            except (Exception, SystemExit):
+                # An error, such as a failed Docker build, is a failure of this
+                # action only. SystemExit counts too, whatever its code: the
+                # action was not checked to the end.
+                console.print_exception()
+                passed = False
+            if not passed:
+                failed.append(ref)
+        if failed:
+            console.print(
+                f"\n[red bold]{len(failed)} of {len(action_refs)} actions "
+                "failed verification:[/red bold]"
             )
-            for ref in action_refs
-        )
-        _exit(0 if passed else 1)
+            for ref in failed:
+                console.print(f"  [red]✗[/red] {ref}")
+        _exit(1 if failed else 0)
     elif args.check_dependabot_prs:
         check_dependabot_prs(
             gh=gh, cache=cache, show_build_steps=show_build_steps,
