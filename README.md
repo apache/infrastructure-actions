@@ -600,6 +600,21 @@ Routine cleanup of superseded versions is automated:
 
 No human action is required for the routine case: projects get a 3-month grace window after a version bump, and the old entry disappears on its own afterwards.
 
+#### Nested actions
+
+Some allowed actions use other actions internally, and GitHub checks those against the allow list too. Before it removes anything, the `remove_expired` job reads the definition of every entry pinned to a commit and moves `expires_at` later for nested versions that would otherwise go first:
+
+- It acts when a nested version expires within 4 weeks and before the action that uses it. The new date is the expiry of that action, or 12 weeks from today, whichever is earlier. A version that stays in use is extended again later.
+- It never adds a version, and leaves `keep: true` entries alone. Entries that allow any version (`'*'`) are not inspected.
+- To let a version expire even though another action uses it, set `no_extend: true` next to its `expires_at`. Once it is gone the outer action is broken, so the job reports it until that action is removed too.
+
+The job fails, after committing its changes, when something needs a person, and [Slack](#slack-notifications) reports it:
+
+- **"not on the list"**: an allowed action uses a version that is missing. Review that version and add it with an `expires_at` (see [Manual Addition of Specific Versions](#manual-addition-of-specific-versions)), or remove the action that uses it.
+- **"can't read what it uses"**: the definition could not be downloaded or parsed. Re-run the job; if it keeps failing, check whether the version still exists upstream.
+
+The logic is in `gateway/nested_expiry.py`, and the reasoning in [`designs/extend-nested-expiry.md`](designs/extend-nested-expiry.md).
+
 ### Removing a version manually
 
 Routine removal is already automated: set `expires_at` on the entry and the daily `remove_expired` job (in `remove_expired.yml`) will delete it once the date passes. Use the manual process below only when you need an immediate removal that can't wait for the entry to expire.
