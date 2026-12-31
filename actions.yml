@@ -130,9 +130,6 @@ azure/setup-helm:
   2f5e7bc67f1f9972ab16657bb795f36d8f04de0e:
     tag: v5.1.0
 azure/setup-kubectl:
-  829323503d1be3d00ca8346e5391ca0b07a9ab0d:
-    tag: v5.1.0
-    expires_at: 2026-12-31
   bda439f5f36b99b262ebdcd3613869bddb064c8e:
     tag: v5.2.0
 bazel-contrib/setup-bazel:
@@ -1167,9 +1164,6 @@ shogo82148/actions-setup-perl:
 sigstore/cosign-installer:
   # transitive: helm/chart-testing-action v2.9.0 (72027085) pins v4.1.2
   # (6f9f1778). Let it expire once no approved chart-testing-action needs it.
-  faadad0cce49287aee09b3a48701e75088a2c6ad:
-    expires_at: 2026-12-31
-    tag: v4.0.0
   6f9f17788090df1f26f669e9d70d6ae9567deba6:
     tag: v4.1.2
     expires_at: 2027-03-24
@@ -1184,10 +1178,6 @@ slackapi/slack-github-action:
     expires_at: 2027-02-14
   0bc3581177d9a0f8d555e07689384b376528e8fa:
     tag: v4.1.0
-slsa-framework/actions:
-  dea965cdca5e0cb422bf7b2653c9d15f678ad01c:
-    expires_at: 2026-12-31
-    tag: v0.1.0
 snok/install-poetry:
   a783c322200f0519c7926aa6faa857c4e23e9263:
     tag: v1
