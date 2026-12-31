@@ -283,7 +283,7 @@ runs:
       if: false
     - uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9  # v3.2.3
       if: false
-    - uses: scottbrenner/puppet-lint-action@e1d7a6f12f5fa61ad1ee7254d25c91e759297d0a
+    - uses: scottbrenner/puppet-lint-action@66e497c1e52d69543f988cdbb0d3d83b2ce8d5d4
       if: false
     - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       if: false
