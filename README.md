@@ -790,6 +790,9 @@ uv run utils/actions-queue-status.py --by-pmc
 
 # Split the jobs by the runner label they ask for
 uv run utils/actions-queue-status.py --by-label
+
+# Also keep the raw sweep as snapshots/apache-actions-queue-<UTC time>.json
+uv run utils/actions-queue-status.py --snapshot-dir snapshots
 ```
 
 Output is two tables — repositories sorted by running jobs, and by queued jobs — plus a one-line
@@ -957,6 +960,47 @@ GraphQL does not expose runner labels, so this re-counts **every** repository wi
 one call per repository plus one per active run, on top of a normal sweep. Those counts can differ
 slightly from a run without the flag, because REST counts only GitHub Actions jobs while the GraphQL
 sample also sees check runs reported by other apps.
+
+#### Scheduled Snapshots
+
+One sweep is a moment. Patterns such as busy hours, which projects queue every day, and how
+`ubuntu-latest` and `ubuntu-slim` share the load only show up across many. So
+[`actions-queue-snapshot.yml`](.github/workflows/actions-queue-snapshot.yml) runs a `--by-label`
+sweep every three hours (and on manual dispatch). Each run keeps its result as an
+`actions-queue-snapshot` artifact for 31 days.
+
+`--snapshot-dir DIR` writes the raw data behind the tables to
+`DIR/<org>-actions-queue-<YYYY-MM-DDTHH-MM-SSZ>.json`. The name uses the UTC time the sweep
+started, with hyphens in place of colons so that names sort in time order. The file is compact
+JSON:
+
+- `captured_at` / `finished_at`, the `org`, and the sweep `parameters` (`prs`, `suites`,
+  `by_label`, ...);
+- `repo_list`: where the repository list came from, how many repositories it held and how old
+  it was;
+- `totals`: the same figures as `--json`, including `truncated`;
+- `counters`: `repos_skipped`, `batch_splits`, `repos_recounted`, `rest_recount_failures` and the
+  like, which show how complete the run was;
+- `repos`: one row per repository swept, sorted by name, **idle ones included**, so that an idle
+  repository can be told apart from one the sweep never reached;
+- `by_label`, with `--by-label`.
+
+`schema_version` is bumped whenever a field changes meaning. To fetch every snapshot still
+retained into the current directory:
+
+```bash
+gh api --paginate \
+  "repos/apache/infrastructure-actions/actions/artifacts?name=actions-queue-snapshot&per_page=100" \
+  --jq '.artifacts[] | select(.expired | not) | .id' |
+while read -r id; do
+  gh api "repos/apache/infrastructure-actions/actions/artifacts/${id}/zip" > "snapshot-${id}.zip" &&
+    unzip -oq "snapshot-${id}.zip" && rm "snapshot-${id}.zip"
+done
+```
+
+The job uses the workflow's own `GITHUB_TOKEN`, whose rate limits are not those of a personal
+token. If its snapshots show `truncated` or a non-zero `rest_recount_failures`, the sweep is
+outgrowing that budget.
 
 #### The Stored Repository List
 
