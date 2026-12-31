@@ -344,6 +344,9 @@ commit-check/commit-check-action:
     expires_at: 2027-03-22
   2c190c631800653d55e967dda627548b10047962:
     tag: v2.28.2
+    expires_at: 2027-03-25
+  28ec17a92f6f25f8cbfccfb58ddf4ae21ac4dd0a:
+    tag: v2.29.0
 conda-incubator/setup-miniconda:
   '*':
     keep: true
