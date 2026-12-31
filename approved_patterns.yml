@@ -394,6 +394,7 @@
 - sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895
 - scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9
 - scottbrenner/puppet-lint-action@e1d7a6f12f5fa61ad1ee7254d25c91e759297d0a
+- scottbrenner/puppet-lint-action@66e497c1e52d69543f988cdbb0d3d83b2ce8d5d4
 - shivammathur/setup-php@*
 - shogo82148/actions-setup-perl@*
 - sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6

@@ -1155,6 +1155,8 @@ scalacenter/sbt-dependency-submission:
 scottbrenner/puppet-lint-action:
   # No version tag points to this commit.
   e1d7a6f12f5fa61ad1ee7254d25c91e759297d0a:
+    expires_at: 2027-03-25
+  66e497c1e52d69543f988cdbb0d3d83b2ce8d5d4: {}
 shivammathur/setup-php:
   '*':
     keep: true
