@@ -99,6 +99,9 @@ awalsh128/cache-apt-pkgs-action:
     expires_at: 2027-03-30
   9b0ebd2696a96af6cadc7d8863f1facc97353a82:
     tag: v2.0.4
+    expires_at: 2027-03-30
+  e2386ded6683564b40299d8b8e2ecd74275cd899:
+    tag: v2.1.0
 aws-actions/configure-aws-credentials:
   e1253824e5c10ff9df46874f81ed3ec929e19cfd:
     tag: v6.3.0
