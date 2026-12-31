@@ -367,6 +367,7 @@
 - pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
 - pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
 - pytooling/actions/with-post-step@42e17fae05f224e5ac3d79d021a4e3577878efe5
+- pytooling/actions/with-post-step@3ccec281280198fe828106a184c4bc08600c2e10
 - quarto-dev/quarto-actions/*@*
 - r-lib/actions/*@*
 - reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

@@ -1074,6 +1074,9 @@ pypa/gh-action-pypi-publish:
 pytooling/actions/with-post-step:
   42e17fae05f224e5ac3d79d021a4e3577878efe5:
     tag: v4.2.2
+    expires_at: 2027-03-25
+  3ccec281280198fe828106a184c4bc08600c2e10:
+    tag: v9.6.0
 quarto-dev/quarto-actions/*:
   '*':
     keep: true
