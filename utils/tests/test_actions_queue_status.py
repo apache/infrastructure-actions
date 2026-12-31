@@ -295,3 +295,55 @@ def test_labels_cannot_start_a_csv_formula(status, reporter, tmp_path, label):
     for name, column in (("l.csv", 0), ("r.csv", -1)):
         with open(tmp_path / name, newline="") as handle:
             assert list(status.csv.reader(handle))[1][column].startswith(f"'{label}")
+
+
+def test_snapshot_name_sorts_by_time_and_has_no_colons(status):
+    early = status.datetime(2026, 1, 2, 3, 4, 5, tzinfo=status.timezone.utc)
+    late = status.datetime(2026, 1, 2, 13, 0, 0, tzinfo=status.timezone.utc)
+
+    assert status.snapshot_name("apache", early) == "apache-actions-queue-2026-01-02T03-04-05Z.json"
+    assert ":" not in status.snapshot_name("apache", early)
+    assert status.snapshot_name("apache", early) < status.snapshot_name("apache", late)
+
+
+def test_snapshot_keeps_every_repo_including_idle(status, monkeypatch, tmp_path, capsys):
+    """Idle rows are what tells an idle repo apart from one the sweep never reached."""
+    repos = tmp_path / "repos.txt"
+    repos.write_text("spark\nidle\n")
+    client = RestClient(None)
+    client.remaining = client.points_spent = 1
+    rows = [sample_row(), sample_row("apache/idle", queued=0, running=0)]
+    monkeypatch.setattr(status, "GraphQLClient", lambda **_: client)
+    monkeypatch.setattr(status, "resolve_token", lambda _: None)
+    monkeypatch.setattr(status, "run_batch", lambda *_: [dict(row) for row in rows])
+    out = tmp_path / "snapshots"
+    monkeypatch.setattr(
+        "sys.argv", ["x", "--repos-file", str(repos), "--json", "--snapshot-dir", str(out)]
+    )
+
+    assert status.main() == 0
+
+    [written] = list(out.iterdir())
+    assert status.re.fullmatch(r"apache-actions-queue-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ\.json", written.name)
+    snapshot = status.json.loads(written.read_text())
+    assert snapshot["schema_version"] == 1
+    assert snapshot["org"] == "apache"
+    assert [row["repo"] for row in snapshot["repos"]] == ["apache/idle", "apache/spark"]
+    assert snapshot["totals"]["repos_with_actions"] == 2
+    assert snapshot["totals"]["repos_active"] == 1
+    assert snapshot["totals"]["truncated"] is False
+    assert snapshot["parameters"]["prs"] == 3
+    assert snapshot["repo_list"] == {"source": str(repos), "repos": 2, "age_days": None}
+    assert written.name.startswith("apache-actions-queue-" + snapshot["captured_at"][:10])
+    # --json on stdout is unaffected by the snapshot.
+    assert status.json.loads(capsys.readouterr().out)["totals"] == snapshot["totals"]
+
+
+def test_snapshot_records_label_split(status, monkeypatch, tmp_path):
+    out = tmp_path / "snapshots"
+    run_main(status, monkeypatch, tmp_path, "--by-label", "--snapshot-dir", str(out))
+
+    snapshot = status.json.loads(next(out.iterdir()).read_text())
+
+    assert [row["label"] for row in snapshot["by_label"]] == ["ubuntu-latest", "ubuntu-slim"]
+    assert snapshot["parameters"]["by_label"] is True

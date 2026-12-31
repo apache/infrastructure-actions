@@ -57,6 +57,7 @@ Usage:
     uv run utils/actions-queue-status.py --repos-file utils/apache-actions-repos.txt
     uv run utils/actions-queue-status.py --save-repos utils/apache-actions-repos.txt
     uv run utils/actions-queue-status.py --by-label
+    uv run utils/actions-queue-status.py --snapshot-dir snapshots
     uv run utils/actions-queue-status.py --verbose
 """
 
@@ -803,6 +804,7 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
     name = row["repo"].split("/", 1)[1]
     runs = client.rest(f"repos/{org}/{name}/actions/runs?per_page=100")
     if not runs:
+        reporter.count("rest_recount_failures")
         reporter.warn(f"REST re-count of [bold]{escape(name)}[/] failed — keeping the GraphQL sample")
         return row  # Keep the GraphQL sample rather than reporting a repo as idle.
     active = [run for run in runs.get("workflow_runs", []) if run.get("status") in ACTIVE_RUN_STATES]
@@ -1123,6 +1125,31 @@ def write_csv(
     reporter.success(f"Wrote {path} ({len(rows)} rows)")
 
 
+SNAPSHOT_SCHEMA_VERSION = 1
+
+
+def snapshot_name(org: str, captured: datetime) -> str:
+    """File name of one raw snapshot: the org, then the UTC capture time.
+
+    ISO 8601 with the colons swapped for hyphens — artifact uploads and some filesystems
+    refuse colons — so the names still sort chronologically as plain strings.
+    """
+    return f"{org}-actions-queue-{captured.astimezone(timezone.utc):%Y-%m-%dT%H-%M-%SZ}.json"
+
+
+def write_snapshot(reporter: Reporter, directory: str | Path, captured: datetime, payload: dict) -> Path:
+    """Write one sweep's raw data as JSON, for analysis across many snapshots.
+
+    Compact rather than indented: a scheduled job keeps hundreds of these, and they are
+    read by scripts, not people.
+    """
+    path = Path(directory) / snapshot_name(payload["org"], captured)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, separators=(",", ":")) + "\n")
+    reporter.success(f"Wrote snapshot {display_path(path)} ({len(payload['repos'])} repos)")
+    return path
+
+
 def write_label_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict) -> None:
     """Write the per-label split as CSV."""
     with open(path, "w", newline="") as handle:
@@ -1308,6 +1335,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--csv", metavar="PATH", help="write both orderings as CSV next to PATH")
     parser.add_argument("--json", action="store_true", help="print JSON instead of tables")
     parser.add_argument(
+        "--snapshot-dir",
+        metavar="DIR",
+        help="also write the raw sweep — every repo, idle ones included — as "
+        "DIR/<org>-actions-queue-<UTC time>.json, for analysis across runs",
+    )
+    parser.add_argument(
         "--github-token",
         help="GitHub token (default: GH_TOKEN / GITHUB_TOKEN, then `gh auth token`)",
     )
@@ -1351,6 +1384,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    # The snapshot's moment is when the sweep started: it takes minutes, and the busy
+    # repos are counted in its first batches.
+    captured = datetime.now(timezone.utc)
     # rich drops colour on NO_COLOR by itself, but not the bars — and a bar redrawing in
     # monochrome is exactly what someone setting NO_COLOR is trying to avoid.
     plain = args.no_color or bool(os.environ.get("NO_COLOR"))
@@ -1369,10 +1405,12 @@ def main() -> int:
     )
 
     stored = None if args.repos_file else stored_repos_file(reporter, args)
+    list_source, age = "discovery", None
     if args.repos_file or stored:
         source = args.repos_file or stored
+        list_source = display_path(source)
         repos = read_repos_file(source)
-        reporter.log(f"Loaded [bold]{len(repos)}[/] repos from {escape(display_path(source))}", "cyan")
+        reporter.log(f"Loaded [bold]{len(repos)}[/] repos from {escape(list_source)}", "cyan")
         age = repos_file_age_days(Path(source))
         if age is not None and age > STALE_AFTER_DAYS:
             reporter.warn(
@@ -1474,6 +1512,37 @@ def main() -> int:
         "running_jobs": sum(row["running_jobs"] for row in results),
         "truncated": truncated,
     }
+
+    if args.snapshot_dir:
+        write_snapshot(
+            reporter,
+            args.snapshot_dir,
+            captured,
+            {
+                "schema_version": SNAPSHOT_SCHEMA_VERSION,
+                "captured_at": captured.isoformat(timespec="seconds"),
+                "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "org": args.org,
+                "parameters": {
+                    "prs": args.prs,
+                    "suites": args.suites,
+                    "batch_size": args.batch_size,
+                    "workers": args.workers,
+                    "by_label": args.by_label,
+                    "rest_fallback": not args.no_rest_fallback,
+                    "include_archived": args.include_archived,
+                },
+                # Which repos the sweep was asked about, so a later reader can spot a
+                # stale stored list instead of reading its gaps as idle repos.
+                "repo_list": {"source": list_source, "repos": len(repos), "age_days": age},
+                "totals": totals,
+                # repos_skipped, batch_splits, repos_recounted: how complete this run was.
+                "counters": dict(reporter.counters),
+                "graphql_points_spent": client.points_spent,
+                "repos": sorted(results, key=lambda row: row["repo"]),
+                **({"by_label": by_label} if args.by_label else {}),
+            },
+        )
 
     if args.json:
         reporter.summary(client)
