@@ -809,6 +809,9 @@ jdx/mise-action:
     expires_at: 2027-03-23
   52c224d3fd1306f28093070a2459b5ad26d3fcf7:
     tag: v5.8.0
+    expires_at: 2027-03-25
+  186c1e6956aee58542de6e7351b962c1cfdb5f59:
+    tag: v5.9.0
 JetBrains/qodana-action:
   3e8d76ff0e0241618abd808682f426afe84bab3f:
     tag: v2026.2.2
