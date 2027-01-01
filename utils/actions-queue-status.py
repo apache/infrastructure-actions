@@ -40,6 +40,7 @@ Two phases, both GraphQL:
    tree directly, so a repo counts as using Actions only when it really has workflow
    files on its default branch. It is skipped when the org's repo list is already
    stored beside this script; --delete-cached-projects re-discovers and rewrites it.
+   --repo-cache keeps a list of its own up to date instead, re-checking what changed.
 2. Status — batch the surviving repos into aliased queries (one request covers many
    repos) and count check runs, which map one-to-one onto workflow jobs. A repo with
    more open PRs than the sample size cannot be covered that way, so those — and only
@@ -73,7 +74,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -167,6 +168,24 @@ query($org: String!, $after: String) {
   rateLimit { cost remaining resetAt }
 }
 """ % {"page": DISCOVERY_PAGE_SIZE}
+
+WORKFLOWS_FIELD = (
+    'workflows: object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name } } }'
+)
+
+# The org's repos with no file or PR lookups, which makes pages of 100 safe. By name, not by
+# push: a push partway through would move a repo to a page already read, and lose it.
+REPO_INDEX_QUERY = """
+query($org: String!, $after: String) {
+  organization(login: $org) {
+    repositories(first: 100, after: $after, orderBy: {field: NAME, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { name isArchived isDisabled isPrivate pushedAt defaultBranchRef { name } }
+    }
+  }
+  rateLimit { cost remaining resetAt }
+}
+"""
 
 STATUS_FRAGMENTS = """
 fragment CI on Repository {
@@ -1174,6 +1193,171 @@ def write_csv(
     reporter.success(f"Wrote {path} ({len(rows)} rows)")
 
 
+# Bump when the cache's fields change: an older file is then rebuilt, not misread.
+REPO_CACHE_SCHEMA_VERSION = 1
+# A cache this fresh is used as it is; an older one is brought up to date.
+REPO_CACHE_REFRESH_AFTER = timedelta(hours=24)
+# Updates should never drift, but checking every repo again now and then costs little and
+# puts a bound on how long any mistake can last.
+REPO_CACHE_REBUILD_AFTER = timedelta(days=30)
+WORKFLOW_CHECK_BATCH_SIZE = 50
+
+
+def read_repo_cache(reporter: "Reporter", path: Path, org: str) -> dict | None:
+    """Return the cache at `path`, or None when there is none this version can use."""
+    try:
+        cache = json.loads(path.read_text())
+        if cache["schema_version"] != REPO_CACHE_SCHEMA_VERSION or cache["org"] != org:
+            raise ValueError("written for another org or version")
+        cache["complete"] = bool(cache["complete"])
+        cache["built_at"] = datetime.fromisoformat(cache["built_at"])
+        cache["refreshed_at"] = datetime.fromisoformat(cache["refreshed_at"])
+        if not all({"pushed_at", "branch", "uses_actions"} <= set(e) for e in cache["repos"].values()):
+            raise ValueError("incomplete entries")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        reporter.warn(f"Ignoring the repo cache {escape(display_path(path))}: {escape(str(exc))}")
+        return None
+    return cache
+
+
+def write_repo_cache(path: Path, cache: dict) -> None:
+    """Write the cache in one step, so that an interrupted run leaves the old one intact."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stamps = {name: cache[name].isoformat(timespec="seconds") for name in ("built_at", "refreshed_at")}
+    partial = path.with_name(path.name + ".tmp")
+    partial.write_text(json.dumps({**cache, **stamps}, separators=(",", ":"), sort_keys=True))
+    partial.replace(path)
+
+
+def index_repos(client: GraphQLClient, reporter: Reporter, org: str) -> dict[str, dict] | None:
+    """Return every public, active repo with its last push and default branch.
+
+    Reading no files keeps this far lighter than discovery. None if any page fails: a
+    partial index would read as repos having left the org.
+    """
+    index: dict[str, dict] = {}
+    cursor = None
+    with reporter.tracker("Index", total=None, log_every=500) as tracker:
+        while True:
+            variables = {"org": org, **({"after": cursor} if cursor else {})}
+            payload = client.query(REPO_INDEX_QUERY, variables)
+            if "__error__" in payload:
+                reporter.warn(f"could not list the repos of {org}: {escape(payload['__error__'])}")
+                return None
+            page = payload["data"]["organization"]["repositories"]
+            for node in page["nodes"]:
+                hidden = node["isPrivate"] or node["isDisabled"] or node["isArchived"]
+                if node["defaultBranchRef"] and not hidden:
+                    index[node["name"]] = {
+                        "pushed_at": node["pushedAt"],
+                        "branch": node["defaultBranchRef"]["name"],
+                    }
+            tracker.advance(len(page["nodes"]), detail=reporter.points_markup())
+            if not page["pageInfo"]["hasNextPage"]:
+                return index
+            cursor = page["pageInfo"]["endCursor"]
+
+
+def check_workflows(client: GraphQLClient, reporter: Reporter, org: str, names: list[str]) -> dict[str, bool]:
+    """Report which of the named repos have workflow files, leaving out any that failed."""
+    found: dict[str, bool] = {}
+    with reporter.tracker("Check", total=len(names), log_every=500) as tracker:
+        for start in range(0, len(names), WORKFLOW_CHECK_BATCH_SIZE):
+            batch = names[start : start + WORKFLOW_CHECK_BATCH_SIZE]
+            aliases = "\n".join(
+                f'  r{number}: repository(owner: "{org}", name: "{name}") {{ {WORKFLOWS_FIELD} }}'
+                for number, name in enumerate(batch)
+            )
+            payload = client.query(f"query {{\n{aliases}\n  rateLimit {{ cost remaining resetAt }}\n}}")
+            if "__error__" in payload:
+                reporter.warn(f"workflow check of {len(batch)} repos failed: {escape(payload['__error__'])}")
+            else:
+                for number, name in enumerate(batch):
+                    found[name] = has_workflows(payload["data"][f"r{number}"] or {})
+            tracker.advance(len(batch), detail=reporter.points_markup())
+    return found
+
+
+def update_repo_cache(
+    client: GraphQLClient, reporter: Reporter, org: str, old: dict | None, now: datetime, rebuild: bool
+) -> dict | None:
+    """Bring the cache up to date, reading workflows only where the answer can have changed.
+
+    Workflow files change only with a push, or when another branch becomes the default. So
+    an entry stands while both match, and every other case needs no rule of its own: new,
+    renamed and unarchived repos have no entry and are checked, while deleted, archived and
+    private ones are missing from the index and drop out. None if the org cannot be listed.
+    """
+    index = index_repos(client, reporter, org)
+    if index is None:
+        return None
+    known = old["repos"] if old else {}
+
+    def unchanged(name: str) -> bool:
+        entry = known.get(name)
+        return bool(entry) and all(entry[key] == index[name][key] for key in ("pushed_at", "branch"))
+
+    to_check = {name for name in index if rebuild or not unchanged(name)}
+    found = check_workflows(client, reporter, org, sorted(to_check))
+    repos = {}
+    for name, state in index.items():
+        if name in found:
+            repos[name] = {**state, "uses_actions": found[name]}
+        elif name in known:
+            repos[name] = known[name]
+            if name in to_check:
+                # Its check failed: keep the old answer, but let no push time match it, so
+                # that the next run checks it again.
+                repos[name] = {**known[name], "pushed_at": None}
+    failed = len(to_check) - len(found)
+    if failed:
+        reporter.warn(f"{failed} repos could not be checked — the next run tries again")
+    before = {name for name, entry in known.items() if entry["uses_actions"]}
+    after = {name for name, entry in repos.items() if entry["uses_actions"]}
+    reporter.log(
+        f"  {len(index)} active repos, {len(to_check)} checked, [bold]{len(after)}[/] use GitHub "
+        f"Actions ([dim]{len(after - before)} joined, {len(before - after)} left[/])",
+        "cyan",
+    )
+    return {
+        "schema_version": REPO_CACHE_SCHEMA_VERSION,
+        "org": org,
+        "built_at": now if rebuild else old["built_at"],
+        "refreshed_at": now,
+        # False brings the next update forward instead of leaving the gaps for a day.
+        "complete": not failed,
+        "repos": repos,
+    }
+
+
+def cached_repos(
+    client: GraphQLClient, reporter: Reporter, org: str, path: Path, now: datetime
+) -> tuple[list[str], int] | None:
+    """Return the repos using Actions per the cache, updated when due, and its age in days.
+
+    None when there is no cache to trust, for the caller to fall back: none could be built, or
+    the first build has gaps with no older answers to fill them.
+    """
+    cache = read_repo_cache(reporter, path, org)
+    rebuild = cache is None or now - cache["built_at"] >= REPO_CACHE_REBUILD_AFTER
+    if rebuild or not cache["complete"] or now - cache["refreshed_at"] >= REPO_CACHE_REFRESH_AFTER:
+        with reporter.phase("Repo cache", "full rebuild" if rebuild else "checking what changed"):
+            updated = update_repo_cache(client, reporter, org, cache, now, rebuild)
+        if updated:
+            write_repo_cache(path, updated)
+            if cache is None and not updated["complete"]:
+                return None
+            cache = updated
+        elif cache:
+            reporter.warn("Keeping the repo cache as it was")
+    if cache is None:
+        return None
+    repos = sorted(name for name, entry in cache["repos"].items() if entry["uses_actions"])
+    return (repos, (now - cache["refreshed_at"]).days) if repos else None
+
+
 SNAPSHOT_SCHEMA_VERSION = 1
 
 
@@ -1384,6 +1568,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="ignore the stored repo list, discover afresh, and rewrite it",
     )
+    parser.add_argument(
+        "--repo-cache",
+        metavar="PATH",
+        help="keep the repo list in this file instead of reading the stored one: built on first "
+        "use, then updated daily by checking only the repos that changed",
+    )
     parser.add_argument("--csv", metavar="PATH", help="write both orderings as CSV next to PATH")
     parser.add_argument("--json", action="store_true", help="print JSON instead of tables")
     parser.add_argument(
@@ -1429,6 +1619,9 @@ def parse_args() -> argparse.Namespace:
             "--delete-cached-projects contradicts --include-archived: the stored list holds "
             "no archived repos, and the default sweep reads it as if none exist"
         )
+    for flag in ("repos_file", "include_archived", "delete_cached_projects", "save_repos"):
+        if args.repo_cache and getattr(args, flag):
+            parser.error(f"--repo-cache contradicts --{flag.replace('_', '-')}")
     if args.by_label and args.no_rest_fallback:
         parser.error("--by-label contradicts --no-rest-fallback: only REST reports runner labels")
     return args
@@ -1456,9 +1649,18 @@ def main() -> int:
         "cyan",
     )
 
-    stored = None if args.repos_file else stored_repos_file(reporter, args)
+    cached = None
+    if args.repo_cache:
+        cached = cached_repos(client, reporter, args.org, Path(args.repo_cache), captured)
+        if not cached:
+            reporter.warn("No usable repo cache — falling back to the stored list or discovery")
+    stored = None if args.repos_file or cached else stored_repos_file(reporter, args)
     list_source, age = "discovery", None
-    if args.repos_file or stored:
+    if cached:
+        list_source = "cache"
+        repos, age = cached
+        reporter.log(f"Loaded [bold]{len(repos)}[/] repos from the repo cache", "cyan")
+    elif args.repos_file or stored:
         source = args.repos_file or stored
         list_source = display_path(source)
         repos = read_repos_file(source)

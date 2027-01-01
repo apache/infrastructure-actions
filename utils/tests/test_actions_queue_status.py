@@ -20,6 +20,8 @@
 
 import importlib.util
 import io
+import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -456,3 +458,227 @@ def test_permission_error_is_not_retried(http, api):
     http.call(api)
 
     assert http.replies == [] and http.clock.sleeps == []
+
+
+class FakeOrg:
+    """An org that answers the index and workflow queries, recording what was checked."""
+
+    points_spent = 0
+    remaining = 5000
+
+    def __init__(self):
+        self.repos = {}
+        self.checked = []
+        self.index_down = False
+        self.checks_down = False
+
+    def add(self, name, workflows=True, pushed="2027-01-01T00:00:00Z", branch="main", **flags):
+        self.repos[name] = {
+            "name": name,
+            "isArchived": False,
+            "isDisabled": False,
+            "isPrivate": False,
+            "pushedAt": pushed,
+            "defaultBranchRef": {"name": branch} if branch else None,
+            "has": workflows,
+            **flags,
+        }
+
+    def query(self, query, variables=None):
+        if "organization(" in query:
+            if self.index_down:
+                return {"__error__": "HTTP 502"}
+            # Pages of two, so that every test also pages.
+            start = int((variables or {}).get("after", 0))
+            names = sorted(self.repos)
+            page = {
+                "nodes": [self.repos[name] for name in names[start : start + 2]],
+                "pageInfo": {"hasNextPage": start + 2 < len(names), "endCursor": str(start + 2)},
+            }
+            return {"data": {"organization": {"repositories": page}}}
+        if self.checks_down:
+            return {"__error__": "HTTP 502"}
+        names = re.findall(r'(r\d+): repository\(owner: "apache", name: "([^"]+)"\)', query)
+        self.checked += [name for _, name in names]
+        tree = {"entries": [{"name": "ci.yml"}]}
+        return {
+            "data": {
+                alias: {"workflows": tree if self.repos[name]["has"] else None}
+                for alias, name in names
+            }
+        }
+
+
+DAY_ONE = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def org():
+    org = FakeOrg()
+    org.add("airflow")
+    org.add("spark")
+    org.add("no-actions", workflows=False)
+    return org
+
+
+@pytest.fixture
+def load(status, reporter, org, tmp_path):
+    """Read the cache `hours` after it was built; returns (repos, names checked)."""
+
+    def load(hours=0):
+        org.checked = []
+        now = DAY_ONE + timedelta(hours=hours)
+        cached = status.cached_repos(org, reporter, "apache", tmp_path / "c" / "repos.json", now)
+        return (cached[0] if cached else None), sorted(org.checked)
+
+    load.path = tmp_path / "c" / "repos.json"
+    return load
+
+
+def test_cache_is_built_then_reused_for_a_day(org, load):
+    assert load() == (["airflow", "spark"], ["airflow", "no-actions", "spark"])
+
+    org.index_down = org.checks_down = True  # Any query would now fail.
+
+    assert load(23) == (["airflow", "spark"], [])
+
+
+@pytest.mark.parametrize(
+    "change, repos, checked",
+    [
+        (lambda org: None, ["airflow", "spark"], []),
+        (lambda org: org.add("new"), ["airflow", "new", "spark"], ["new"]),
+        (
+            lambda org: org.add("no-actions", pushed="2027-01-02T00:00:00Z"),
+            ["airflow", "no-actions", "spark"],
+            ["no-actions"],
+        ),
+        (
+            lambda org: org.add("spark", workflows=False, pushed="2027-01-02T00:00:00Z"),
+            ["airflow"],
+            ["spark"],
+        ),
+        (lambda org: org.add("spark", workflows=False, branch="site"), ["airflow"], ["spark"]),
+        (lambda org: org.repos.pop("spark"), ["airflow"], []),
+        (lambda org: org.add("spark", isArchived=True), ["airflow"], []),
+        (lambda org: org.add("spark", isPrivate=True), ["airflow"], []),
+        (lambda org: org.add("empty", branch=None), ["airflow", "spark"], []),
+    ],
+    ids="same new adopted dropped branch deleted archived private empty".split(),
+)
+def test_incremental_update_checks_only_what_changed(org, load, change, repos, checked):
+    load()
+    change(org)
+
+    assert load(24) == (repos, checked)
+
+
+def test_private_repos_never_reach_the_cache_file(org, load):
+    org.add("secret", isPrivate=True)
+    load()
+    assert "secret" not in load.path.read_text()
+
+
+def test_unarchived_repo_returns_without_a_push(org, load):
+    org.add("spark", isArchived=True)
+    load()
+    org.add("spark")
+
+    assert load(24) == (["airflow", "spark"], ["spark"])
+
+
+def test_cache_is_rebuilt_after_a_month_of_updates(org, load):
+    load()
+    assert load(29 * 24)[1] == []
+    assert load(30 * 24)[1] == ["airflow", "no-actions", "spark"]
+    assert load(31 * 24)[1] == []
+
+
+def test_failed_check_keeps_the_answer_and_is_retried_early(org, load):
+    load()
+    org.add("spark", workflows=False, pushed="2027-01-02T00:00:00Z")
+    org.add("new")
+    org.checks_down = True
+    assert load(24)[0] == ["airflow", "spark"]
+
+    org.checks_down = False
+
+    assert load(27) == (["airflow", "new"], ["new", "spark"])
+
+
+def test_failed_rebuild_check_is_retried_even_without_a_push(org, load):
+    load()
+    org.checks_down = True
+    assert load(30 * 24)[0] == ["airflow", "spark"]
+    org.checks_down = False
+
+    assert load(30 * 24 + 3)[1] == ["airflow", "no-actions", "spark"]
+
+
+def test_unlistable_org_leaves_the_cache_alone(org, load):
+    load()
+    before = load.path.read_text()
+    org.index_down = True
+
+    assert load(48)[0] == ["airflow", "spark"]
+    assert load.path.read_text() == before
+
+
+@pytest.mark.parametrize("content", ["", "{", "[]", '{"schema_version": 0}', "null"])
+def test_unusable_cache_is_rebuilt(load, content):
+    load.path.parent.mkdir()
+    load.path.write_text(content)
+
+    assert load() == (["airflow", "spark"], ["airflow", "no-actions", "spark"])
+
+
+def test_no_cache_and_no_org_listing_falls_back(org, load):
+    org.index_down = True
+
+    assert load()[0] is None
+    assert not load.path.exists()
+
+
+@pytest.mark.parametrize(
+    "flag", ["--repos-file=x", "--include-archived", "--delete-cached-projects", "--save-repos=x"]
+)
+def test_repo_cache_rejects_other_list_options(status, monkeypatch, flag):
+    monkeypatch.setattr("sys.argv", ["x", "--repo-cache", "c.json", flag])
+    with pytest.raises(SystemExit):
+        status.parse_args()
+
+
+@pytest.mark.parametrize("index_down", [False, True])
+def test_main_sweeps_the_cached_list(status, monkeypatch, tmp_path, org, index_down):
+    """With no cache to be had, the sweep still runs, on the stored list."""
+    org.index_down = index_down
+    stored = tmp_path / "stored.txt"
+    stored.write_text("from-stored-list\n")
+    swept = []
+    monkeypatch.setattr(status, "GraphQLClient", lambda **_: org)
+    monkeypatch.setattr(status, "resolve_token", lambda _: None)
+    monkeypatch.setattr(status, "default_repos_file", lambda _: stored)
+    monkeypatch.setattr(status, "run_batch", lambda *args: swept.extend(args[3]) or [])
+    monkeypatch.setattr(
+        "sys.argv", ["x", "--repo-cache", str(tmp_path / "c.json"), "--snapshot-dir", str(tmp_path / "s")]
+    )
+
+    assert status.main() == 0
+
+    assert swept == (["from-stored-list"] if index_down else ["airflow", "spark"])
+    (snapshot,) = (tmp_path / "s").iterdir()
+    source = status.json.loads(snapshot.read_text())["repo_list"]["source"]
+    assert (source == "cache") is not index_down
+
+
+def test_partly_failed_first_build_falls_back_but_is_kept(status, monkeypatch, org, load):
+    """A list with holes is worse than the stored one, yet what it learned saves work later."""
+    monkeypatch.setattr(status, "WORKFLOW_CHECK_BATCH_SIZE", 1)
+    answer = org.query
+    monkeypatch.setattr(
+        org, "query", lambda q, v=None: {"__error__": "502"} if '"spark"' in q else answer(q, v)
+    )
+    assert load() == (None, ["airflow", "no-actions"])
+    monkeypatch.setattr(org, "query", answer)
+
+    assert load(3) == (["airflow", "spark"], ["spark"])

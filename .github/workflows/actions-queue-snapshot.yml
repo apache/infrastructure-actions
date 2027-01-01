@@ -54,11 +54,20 @@ jobs:
         with:
           enable-cache: false
 
+      # The list of repos that use Actions. The script decides when it is due for an update.
+      # Cache entries cannot be overwritten, so each run saves its own and restores the latest.
+      - name: Restore the repo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: repo-cache
+          key: actions-queue-repos-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: actions-queue-repos-
+
       # Nobody waits for this run, so it trades speed for fewer rate-limit pauses.
       - name: Sweep the org
         run: |
           uv run utils/actions-queue-status.py --no-gh --by-label --no-color \
-            --workers 2 --snapshot-dir snapshots
+            --workers 2 --repo-cache repo-cache/apache.json --snapshot-dir snapshots
         env:
           GITHUB_TOKEN: ${{ github.token }}
 

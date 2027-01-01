@@ -822,6 +822,7 @@ stay clean when stdout is piped or redirected.
 | `--include-archived` | Include archived repositories. |
 | `--repos-file PATH` | Read repository names from this file instead of the stored list. `#` lines are ignored. |
 | `--save-repos PATH` | Write the discovered repository list to a file as well. |
+| `--repo-cache PATH` | Keep the repository list in this file instead of reading the stored one. Built on first use, then [updated by checking only what changed](#the-repository-cache). |
 | `--delete-cached-projects` | Ignore the stored repository list, discover the organisation afresh, and rewrite the list with what it finds. |
 | `--csv PATH` | Write both orderings as CSV alongside `PATH`. |
 | `--json` | Print JSON instead of tables. |
@@ -981,8 +982,8 @@ JSON:
 
 - `captured_at` / `finished_at`, the `org`, and the sweep `parameters` (`prs`, `suites`,
   `by_label`, ...);
-- `repo_list`: where the repository list came from, how many repositories it held and how old
-  it was;
+- `repo_list`: where the repository list came from (`cache` for the scheduled runs), how many
+  repositories it held and how old it was;
 - `totals`: the same figures as `--json`, including `truncated`;
 - `counters`: `repos_skipped`, `batch_splits`, `repos_recounted`, `rest_recount_failures` and the
   like, which show how complete the run was;
@@ -1044,6 +1045,29 @@ That runs a full sweep and rewrites the file, header and all, so the refresh and
 from the same pass. The list is only rewritten once discovery has succeeded — a sweep that dies
 partway through costs time, not the list you already had. Commit the result; the diff shows exactly
 which repositories joined and left.
+
+#### The Repository Cache
+
+`--repo-cache PATH` replaces the stored list with one the script maintains itself. The scheduled
+snapshot uses it, carrying the file from run to run with `actions/cache`. What a run does depends
+on the file's state:
+
+| Cache | What happens |
+|-------|--------------|
+| Under 24 hours old | Used as it is, with no requests. |
+| Older, or its last update had failures | **Incremental update**: only repositories that may have changed are checked. |
+| Missing, unreadable, or not fully rebuilt for 30 days | **Full rebuild**: every active repository is checked. |
+
+An incremental update lists the organisation's repositories without reading any files (about 35
+queries), then looks for workflow files only where the last push or the default branch differs from
+the cache. Nothing else can change the answer, so the other entries stand. New, renamed and
+unarchived repositories are not in the cache yet and get checked; deleted, archived and private
+ones are no longer listed and drop out.
+
+If the organisation cannot be listed, the run continues with the cache it has. Without one, or when
+the very first build has gaps, it uses the stored list instead. A repository whose check fails keeps its previous answer and is checked
+again on the next run. A repository that adopts Actions shows up within about a day; delete the
+file to force a rebuild.
 
 #### Rate Limits
 
