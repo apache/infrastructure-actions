@@ -1044,7 +1044,7 @@ top = 20
 | `kind` | Shows | Options |
 |--------|-------|---------|
 | `headline` | The latest snapshot next to the 7-day average and 30-day peak | |
-| `trend` | Average and peak per period, as charts and a table | `metrics`, `periods` |
+| `trend` | Average and peak per period, and who is behind the first metric | `metrics`, `periods`, `by`, `contributors` |
 | `ranking` | Who accounts for most of a metric, with share, peak and daily trend | `metric`, `by`, `windows`, `top`, `chart` |
 | `peaks` | The highest moments, and who was behind each | `metric`, `by`, `window`, `top`, `contributors` |
 | `utilisation` | Running jobs against capacity, and how often jobs wait | `by`, `windows`, `top` |
@@ -1053,6 +1053,7 @@ top = 20
 - `metric`: `queued_jobs`, `running_jobs`, or `runs` (workflow runs started per day).
 - `by`: `pmc`, `repo`, `label`, or `pool`, a group of labels defined under `[pools]`. `runs` can only
   be split by `pmc` or `repo`.
+- `contributors`: how many of the largest to name for each row. In `trend`, 0 leaves the column out.
 - `windows`: `day`, `week`, `month`, each the time up to now. One is left out while it holds nothing
   more than a shorter one.
 - `periods`: `hour`, `day`, `week`, `month`, by the calendar in UTC. `hour` shows the last 16 three-hour

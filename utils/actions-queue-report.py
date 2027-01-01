@@ -359,6 +359,12 @@ def mean(points: list[Point], key: str | None = None) -> float:
     return statistics.fmean(point.total if key is None else point.values[key] for point in points)
 
 
+def leading(points: list[Point], top: int) -> dict[str, float]:
+    """Return the highest averages by key, highest first."""
+    averages = {key: mean(points, key) for key in {key for point in points for key in point.values}}
+    return {key: averages[key] for key in sorted(averages, key=lambda key: (-averages[key], key))[:top]}
+
+
 def peak(points: list[Point], key: str | None = None) -> tuple[int, datetime | None]:
     """Return the highest value and when. Partial points count: they are a lower bound."""
     best = max(points, key=lambda p: p.total if key is None else p.values[key], default=None)
@@ -481,12 +487,12 @@ def render_headline(data: Data, options: dict) -> str:
     )
 
 
-@section("trend", metrics=None, periods=["day", "week", "month"])
+@section("trend", metrics=None, periods=["day", "week", "month"], by="pmc", contributors=0)
 def render_trend(data: Data, options: dict) -> str:
-    """Average and peak of each metric, period by period."""
+    """Average and peak of each metric, period by period, and who is behind the first metric."""
     blocks = []
     for period in options["periods"]:
-        groups = {metric: by_period(data.points(metric), period) for metric in options["metrics"]}
+        groups = {metric: by_period(data.points(metric, options["by"]), period) for metric in options["metrics"]}
         shape = PERIODS[period]
         names = sorted({name for group in groups.values() for name in group})[-shape.shown :]
         ticks = [shape.tick(name) for name in names]
@@ -505,7 +511,15 @@ def render_trend(data: Data, options: dict) -> str:
         headers = [shape.header]
         for metric in groups:
             headers += [f"{METRICS[metric].capitalize()}, average", "peak"]
-        body = [*charts, table(headers, rows.values()), *([PARTIAL_NOTE] if any_partial else [])]
+        if options["contributors"]:
+            first = options["metrics"][0]
+            headers.append(f"{METRICS[first].split()[0].capitalize()} mostly from")
+            for name in names:
+                usual, _ = representative(groups[first].get(name, []))
+                behind = leading(usual, options["contributors"])
+                shares = [f"{text(key)} {number(value)} ({percent(value, mean(usual))})" for key, value in behind.items()]
+                rows[name].append(", ".join(shares) or "–")
+        body = [*charts, table(headers, rows.values(), prose=(headers[-1],) if options["contributors"] else ()), *([PARTIAL_NOTE] if any_partial else [])]
         blocks.append(folded(f"By {period}", "\n\n".join(body), is_open=not blocks))
     return "\n\n".join(blocks)
 
@@ -518,17 +532,16 @@ def render_ranking(data: Data, options: dict) -> str:
     blocks = []
     for window, recent in data.windows(points, options["windows"]):
         usual, partial = representative(recent)
-        averages = {key: mean(usual, key) for key in {key for point in usual for key in point.values}}
-        leaders = sorted(averages, key=lambda key: (-averages[key], key))[: options["top"]]
+        leaders = leading(usual, options["top"])
         title = f"Last {WINDOWS[window][0]}"
         if not leaders:
             blocks.append(folded(title, "None.", is_open=not blocks))
             continue
         days = by_period(recent, "day")
         rows = []
-        for rank, key in enumerate(leaders, start=1):
+        for rank, (key, average) in enumerate(leaders.items(), start=1):
             most, at = peak(recent, key)
-            row = [f"{rank}. {text(key)}", number(averages[key]), percent(averages[key], mean(usual)), number(most), when(at)]
+            row = [f"{rank}. {text(key)}", number(average), percent(average, mean(usual)), number(most), when(at)]
             if len(days) > 1:
                 row.append(sparkline([mean(representative(day)[0], key) for day in days.values()]))
             rows.append(row)
@@ -536,9 +549,8 @@ def render_ranking(data: Data, options: dict) -> str:
         headers += ["Average", "Share", "Peak", "Peak at (UTC)", *(["Daily trend"] if len(days) > 1 else [])]
         body = [table(headers, rows, prose=("Daily trend",))]
         if options["chart"]:
-            bars = [averages[key] for key in leaders]
             name = f"Average {unit}, last {WINDOWS[window][0]}"
-            body.insert(0, chart(name, unit, leaders, [("bar", bars)], horizontal=True))
+            body.insert(0, chart(name, unit, list(leaders), [("bar", list(leaders.values()))], horizontal=True))
         if partial:
             body.append(PARTIAL_NOTE.replace("\\* ", ""))
         blocks.append(folded(title, "\n\n".join(body), is_open=not blocks))
@@ -643,7 +655,7 @@ def load_config(path: Path) -> dict:
             for choice in value if isinstance(value, list) else [value]:
                 if allowed and choice not in allowed:
                     raise ValueError(f"{name}: {key} must be one of {', '.join(allowed)}, not {choice!r}")
-        if entry.get("metric") == "runs" and entry.get("by") in ("label", "pool"):
+        if "runs" in (entry.get("metric"), *entry.get("metrics", [])) and entry.get("by") in ("label", "pool"):
             raise ValueError(f"{name}: runs cannot be split by {entry['by']}")
     return config
 
