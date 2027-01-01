@@ -42,8 +42,8 @@ awalsh128/cache-apt-pkgs-action:
   # semantic-release config, used only when upstream cuts a release; the action
   # runs dist/action/index.js.  The flagged fetch() reads a pull request's
   # author from the GitHub API to credit them in the release notes.
-  # Reviewed in #1718.
-  - release.config.ts@fcb16bb044e818c1bacb087e98e121b29132d587
+  # Reviewed in #1718, and again for v2.1.1, which only reformats it, in #1751.
+  - release.config.ts@cad28af59c27ab17462765894bd59c78aa4ffb85
 
 google-github-actions/auth:
   # Abstract base class: constructs the @actions/http-client HttpClient for
