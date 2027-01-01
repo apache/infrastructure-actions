@@ -861,6 +861,11 @@ skipped, REST requests, points spent and wall time — so a slow or partial swee
 after the fact rather than guessed at. Counters that represent failures stay dim while they are
 zero and turn yellow or red when they are not.
 
+A rate-limited request is retried after every worker has paused for a minute, or for as long as
+GitHub's `Retry-After` asks (five minutes at most). Timeouts, dropped connections, 5xx answers and
+unreadable responses are retried with a growing delay. Only when the retries run out is a batch
+split, and a repository that still fails on its own is skipped.
+
 `--verbose` adds the detail behind those counters: each discovery page and its cursor, every retry
 with its backoff and the error that caused it, each batch split, and — for every repository
 re-counted over REST — the exact counts next to what the GraphQL sample had reported:
@@ -999,8 +1004,10 @@ done
 ```
 
 The job uses the workflow's own `GITHUB_TOKEN`, whose rate limits are not those of a personal
-token. If its snapshots show `truncated` or a non-zero `rest_recount_failures`, the sweep is
-outgrowing that budget.
+token. If its snapshots show `truncated` or a non-zero `repos_skipped` or
+`rest_recount_failures`, the sweep is outgrowing that budget. The job summary reports skipped
+repositories too. The earliest snapshots can be missing hundreds of repositories, because
+rate-limited queries were not retried then; check `repos_skipped` before comparing totals.
 
 #### The Stored Repository List
 
