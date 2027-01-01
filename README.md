@@ -267,7 +267,7 @@ graph LR
 Solid arrows (`==>`) are regeneration edges — the "source → generated" flows that keep `actions.yml`, `approved_patterns.yml` and the dependabot composite in sync. Thin arrows feed the pipeline with new content (human or Dependabot PRs, cron), and dotted arrows are observer jobs that verify rather than mutate. Bold labels are job names (rather than workflow filenames) — `update` lives in `update.yml`, `verify` in `verify_dependabot_action.yml` / `verify_manual_action.yml`, `remove_expired` in `remove_expired.yml`.
 
 > [!NOTE]
-> The 800/1000-entry cap on `approved_patterns.yml` is enforced as a step inside the `update` job. It runs after regeneration and before commit/push, so an over-cap state never lands on `main`. The push uses the `ALLOWLIST_WORKFLOW_TOKEN` secret because `main` is a protected branch and the default `GITHUB_TOKEN` is blocked by branch protection (`GH006`); see [The `ALLOWLIST_WORKFLOW_TOKEN` secret](#the-allowlist_workflow_token-secret) for what the token needs.
+> The 800/1000-entry cap on `approved_patterns.yml` is enforced as a step inside the `update` job. It runs after regeneration and before commit/push, so an over-cap state never lands on `main`. `notify-allowlist-capacity.yml` posts to Slack as the list nears the cap; see [Slack notifications](#slack-notifications). The push uses the `ALLOWLIST_WORKFLOW_TOKEN` secret because `main` is a protected branch and the default `GITHUB_TOKEN` is blocked by branch protection (`GH006`); see [The `ALLOWLIST_WORKFLOW_TOKEN` secret](#the-allowlist_workflow_token-secret) for what the token needs.
 
 #### The `ALLOWLIST_WORKFLOW_TOKEN` secret
 
@@ -290,6 +290,26 @@ So the token needs all of the following:
 It does not need the `workflow` scope (none of these pushes changes a file under `.github/workflows/`; the composite action lives under `.github/actions/`), nor any `user` or organization scope (the commit author's email falls back to the account's `noreply` address when the token cannot read it).
 
 When the token is revoked or expires, every one of these workflows fails at the `actions/checkout` step with `fatal: could not read Username for 'https://github.com': terminal prompts disabled`. Until it is replaced, merged allow-list changes do not reach `approved_patterns.yml`, expired entries stay, and no action releases are tagged. After replacing it, run `update.yml` once with `workflow_dispatch` to sync the waiting changes, and run `release-actions.yml` with `workflow_dispatch` for each action whose release was missed (its `action` input).
+
+#### Slack notifications
+
+Two scheduled workflows post to `#asf-ghactions` on the ASF Slack, so a red `main` or a filling allow list is noticed without anyone watching the Actions tab:
+
+| Workflow | Posts when | Reminds |
+|---|---|---|
+| `notify-main-failures.yml` (hourly at :50) | The latest completed push, schedule or dispatch run on `main` of any workflow fails (`failure`, `timed_out`, `startup_failure`), when the set of failing workflows changes, and once all pass again. Cancelled and skipped runs, pull request runs, and runs from forks are ignored. | Daily while the same set stays red. |
+| `notify-allowlist-capacity.yml` (daily at 07:15 UTC, and on every push to `main` that changes `approved_patterns.yml`) | `approved_patterns.yml` reaches 800 entries (warning) or 950 (critical) of GitHub's 1000, and once it drops back under 800. | Weekly while it stays at the same level. |
+
+The capacity alert complements the 800-entry cap in the `update` job, which fails the sync but tells nobody. `scripts/ci_notifications.py` holds the logic (`main-failures` and `capacity` subcommands); run it without `GITHUB_OUTPUT` set to print what it would post.
+
+What has already been posted is remembered in a `slack-state-<check>` workflow artifact, kept for 90 days, so the same failure is not announced every hour. Only artifacts saved by a non-PR run of the notification workflow itself on `main` count: a pull request run storing an artifact under that name cannot silence the alerts.
+
+Each workflow runs two jobs, split by what they can reach:
+
+- **`check`** checks out the repository and runs the script with a read-only token (`actions: read`, `contents: read`). It holds no Slack credential; it outputs the decision and the finished message.
+- **`notify`** runs in the `slack-notify` environment (defined in `.asf.yaml`), which only runs on `main` can use, with `permissions: {}`. It checks out nothing and runs no code from the repository: it posts the message from `check` with the pinned `slackapi/slack-github-action`, then saves the state. A dispatch from another branch fails at this job instead of posting. The job sets `deployment: false`: it uses the environment only for its secret and branch policy, so no deployment is recorded and the GitHub Slack app does not announce one on every run.
+
+The webhook is the `SLACK_WEBHOOK_URL` environment secret of `slack-notify`: a Slack incoming webhook created for `#asf-ghactions`, which can post to that channel and nothing else. ASF Infra creates it and sets the secret; keep no repository-level secret of the same name, as it would be readable from any branch. **Until the secret is set, the `notify` job skips posting** with a notice in the run summary and leaves the state untouched, so the first run after the secret is added reports whatever is failing at that point.
 
 ### Adding a New Action to the Allow List
 
@@ -367,6 +387,8 @@ The script will:
 
 A clean result confirms that the compiled JS was built from the declared source. Any differences will be flagged for manual inspection.
 
+If the rebuild produces no compiled JS at all, the script reports **REBUILD FAILED** with the end of the install or build log, instead of a difference. This still fails verification: the published JS is unverified. A common cause is a dependency that the container cannot download, such as one from GitHub's npm registry, which requires a login.
+
 Non-minified compiled JS (e.g. Deno `deno task bundle` output, Dart `dart compile js` readable output) is handled differently: a clean rebuild for these tends to produce toolchain-version noise (esbuild/ncc/webpack boilerplate differences) rather than actionable diffs. The script keeps these files in place during the pre-rebuild deletion step and instead diffs them against the previously approved version of the action, so reviewers see real source changes rather than rebuild artifacts. The detection threshold mirrors the comparison heuristic — an average line length above 500 chars, or fewer than 10 lines with any line above 500 chars, is treated as minified. A short file with ordinary lines is not: actions without a build step ship hand-written modules only a few lines long, and deleting them would leave nothing to compare.
 
 Files that appear **only in the rebuild** are reported as informational rather than as a failure. The action does not publish them, so they never reach a consumer's runner and cannot be a supply-chain vector. In practice they are intermediate build output from a multi-stage build that upstream deliberately does not commit — for example `JetBrains/qodana-action` declares `main: scan/dist/index.js`, so the output directory resolves to the whole `scan/` sub-project and the rebuild's gitignored `scan/lib/*.js` (stage one of its `tsc` → `esbuild` build) lands inside the compared tree. The inverse remains a hard failure: JS present in the published tree but *absent* from the rebuild is unaccounted-for shipped code, as is a published tree with no compiled JS at all when the rebuild produced some — there is then nothing to reconcile the rebuild against.
@@ -391,6 +413,7 @@ When reviewing an action (new or updated), watch for these potential issues in t
 - **Compiled JS mismatch**: any unexplained diff between the published `dist/` and a clean rebuild — this is the primary check the verification script performs.
 - **Pre-compiled native binaries shipped in-tree**: actions that commit Go/Rust/C-style binaries (`main-linux-amd64`, `*.exe`, `*.dll`, `*.so`, `*.dylib`, `*.jar`, `*.wasm`, etc.) directly in the repo and exec them from a small launcher are running opaque executable code on the runner. The JS-rebuild check verifies the launcher but **cannot** reconcile the binaries with source on its own. `verify-action-build`'s **In-tree binary check** tries to close the gap automatically: each detected binary is verified first by the clean rebuild (binaries a bundler copies into the output directory — `.wasm`, `.node`, native libraries — are deleted before the rebuild along with the minified JS, so one that comes back byte-identical was regenerated from the lockfile-pinned dependency tree and needs no release provenance of its own; `1Password/load-secrets-action` ships `dist/core_bg.wasm` this way, copied by `ncc` out of `@1password/sdk-core`), then via `gh attestation verify --owner <org>` (the SLSA attestation transparency log populated by [`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance)), then by SHA256-comparing each binary against the release's `SHA256SUMS` asset. Binaries that pass any of the three are ✓; binaries that pass none are a hard reject. Push back on actions in this shape until upstream adds attestation or `SHA256SUMS` so the chain from release to artifact can be verified.
 - **Runtime binary downloads without an in-source checksum**: some actions pull their tool binary at runtime via `tc.downloadTool` / `curl` / `fetch` and rely on the publishing pipeline (GitHub release immutability + Sigstore attestation) for integrity rather than an inline `sha256sum -c` / `cosign verify-blob`. The **Binary Download Verification** check fails these by default. A per-action escape hatch lives in `utils/verify_action_build/security.py` as the `TRUSTED_DOWNLOAD_PROVENANCE` dict — an entry asserts that the configured `release_repo` publishes immutable releases AND emits Sigstore attestations via `actions/attest-build-provenance`. Adding an entry is a security review decision and the rationale must link the upstream confirmation (e.g. a maintainer comment). The config alone is not enough: at scan time the verify pipeline GETs `releases/latest` of the configured `release_repo`, confirms `release.immutable` is true, downloads one small attested asset (`.sbom.json` preferred), and runs `gh attestation verify` against it. Only when both halves pass are the action's unverified-download findings reclassified as warnings; if the runtime check fails, failures stay failures and the reason is printed. Note the scope: the spot-check proves the *release repo's pipeline* attests and that its latest release is immutable — it does not machine-verify that the action downloads from that `release_repo`, nor that the *specific version* it fetches is itself immutable (only `releases/latest` is checked). That binding remains the reviewer's call, backed by the entry's `rationale`.
+- **Reviewed false positives of the JS download check**: the JS download patterns are deliberately broad. Any `new HttpClient(`, `fetch(` to a URL or `axios(` counts, so a file that only builds a client, such as `google-github-actions/auth`'s `src/client/client.ts`, is flagged. Once a maintainer has read such a file and found nothing fetched and run, they can pin it in `js_download_exemptions.yml` at the repo root as `path@<git blob sha>` under its `org/repo` (`gh api 'repos/<org>/<repo>/contents/<path>?ref=<commit>' --jq .sha`). The finding is then reported as a warning. The pin covers later bumps only while the file stays byte-identical: any change brings the failure back for a fresh review. A malformed entry is ignored, so it can never exempt a file it didn't pin.
 
 For the full approval policy and requirements, see the [ASF GitHub Actions Policy](https://infra.apache.org/github-actions-policy.html).
 
@@ -454,13 +477,15 @@ Reading the `approval` status on a PR: **pending** (yellow) means the PR touches
 
 The script exits with code **1** (failure) when something is unexpectedly broken — for example, the action cannot be compiled, the rebuilt JavaScript is invalid, or required tools are missing. In all other cases it exits with code **0** and produces reviewable diffs: a large diff does not by itself cause an error (e.g. major version bumps will naturally have big diffs). It is always up to a human reviewer to inspect the output, assess the changes, and decide whether the update is safe to approve.
 
+If the commit is on no branch or tag of the action's repository, the script fetches it by SHA and checks it with the GitHub API before reviewing it. This happens when upstream force-pushes a branch past a pinned commit (`dtolnay/rust-toolchain` rebuilds its `stable` branch this way), but also for an "impostor" commit that exists only in a fork, which GitHub serves through the parent repository too. The commit gets a warning if GitHub verified its signature, its parent is on the default branch, and the signer has commits on that branch; otherwise verification fails.
+
 To verify a specific PR locally (non-interactively), use:
 
 ```bash
 uv run utils/verify-action-build.py --ci --from-pr 123
 ```
 
-The `--ci` flag skips all interactive prompts (auto-selects the newest approved version for diffing, auto-accepts exclusions, disables paging). The `--from-pr` flag extracts the action reference from the given PR number.
+The `--ci` flag skips all interactive prompts (auto-selects the newest approved version for diffing, auto-accepts exclusions, disables paging). The `--from-pr` flag extracts the action reference from the given PR number. It reads the commits the PR adds to `actions.yml`, including a commit that replaces another one (or a `'*'` entry) in place. If it cannot tell which action an added commit belongs to, or the diff does not match its own hunk headers, it fails rather than reporting nothing to verify. When a PR adds several actions, all of them are checked even if one fails, and the run ends with a list of those that failed.
 
 Additional flags:
 - `--no-cache` — rebuild the Docker image from scratch without using the layer cache.
@@ -576,6 +601,21 @@ Routine cleanup of superseded versions is automated:
 - Entries without `expires_at` (for example, `keep: true` wildcards and the current approved version) are never auto-removed — removal of those requires a manual PR.
 
 No human action is required for the routine case: projects get a 3-month grace window after a version bump, and the old entry disappears on its own afterwards.
+
+#### Nested actions
+
+Some allowed actions use other actions internally, and GitHub checks those against the allow list too. Before it removes anything, the `remove_expired` job reads the definition of every entry pinned to a commit and moves `expires_at` later for nested versions that would otherwise go first:
+
+- It acts when a nested version expires within 4 weeks and before the action that uses it. The new date is the expiry of that action, or 12 weeks from today, whichever is earlier. A version that stays in use is extended again later.
+- It never adds a version, and leaves `keep: true` entries alone. Entries that allow any version (`'*'`) are not inspected.
+- To let a version expire even though another action uses it, set `no_extend: true` next to its `expires_at`. Once it is gone the outer action is broken, so the job reports it until that action is removed too.
+
+The job fails, after committing its changes, when something needs a person, and [Slack](#slack-notifications) reports it:
+
+- **"not on the list"**: an allowed action uses a version that is missing. Review that version and add it with an `expires_at` (see [Manual Addition of Specific Versions](#manual-addition-of-specific-versions)), or remove the action that uses it.
+- **"can't read what it uses"**: the definition could not be downloaded or parsed. Re-run the job; if it keeps failing, check whether the version still exists upstream.
+
+The logic is in `gateway/nested_expiry.py`, and the reasoning in [`designs/extend-nested-expiry.md`](designs/extend-nested-expiry.md).
 
 ### Removing a version manually
 
@@ -747,6 +787,12 @@ uv run utils/actions-queue-status.py --repos-file <(echo airflow) --prs 25
 
 # Group the rows by PMC instead of by repository
 uv run utils/actions-queue-status.py --by-pmc
+
+# Split the jobs by the runner label they ask for
+uv run utils/actions-queue-status.py --by-label
+
+# Also keep the raw sweep as snapshots/apache-actions-queue-<UTC time>.json
+uv run utils/actions-queue-status.py --snapshot-dir snapshots
 ```
 
 Output is two tables — repositories sorted by running jobs, and by queued jobs — plus a one-line
@@ -766,15 +812,17 @@ stay clean when stdout is piped or redirected.
 | Flag | Description |
 |------|-------------|
 | `--org ORG` | Organisation to sweep (default: `apache`). |
-| `--batch-size N` | Repositories per GraphQL query (default: 20). |
+| `--batch-size N` | Repositories per GraphQL query (default: 10). |
 | `--prs N` | Open PRs sampled per repository, most recently updated first (default: 3). |
 | `--suites N` | Check suites read per commit (default: 5). |
 | `--workers N` | Batched queries in flight (default: 3). |
 | `--top N` | Rows shown per table (default: 25). |
 | `--by-pmc` | Group rows by PMC — the repository name's prefix before the first hyphen. The `Repos` column reads active / total. |
+| `--by-label` | Also split jobs by the runner labels they request (`ubuntu-latest`, `ubuntu-slim`, ...). Combines with `--by-pmc`; needs the REST re-count, so not with `--no-rest-fallback`. |
 | `--include-archived` | Include archived repositories. |
 | `--repos-file PATH` | Read repository names from this file instead of the stored list. `#` lines are ignored. |
 | `--save-repos PATH` | Write the discovered repository list to a file as well. |
+| `--repo-cache PATH` | Keep the repository list in this file instead of reading the stored one. Built on first use, then [updated by checking only what changed](#the-repository-cache). |
 | `--delete-cached-projects` | Ignore the stored repository list, discover the organisation afresh, and rewrite the list with what it finds. |
 | `--csv PATH` | Write both orderings as CSV alongside `PATH`. |
 | `--json` | Print JSON instead of tables. |
@@ -794,8 +842,8 @@ Each phase is announced with a banner and closed with its elapsed time and the G
 spent, and while it runs it draws a live progress bar:
 
 ```text
-▸ Phase 2/3  Status  62 queries of up to 20 repos
-  Status ━━━━━━━━━━━━━╺━━━━━━━━━  38/62  61% 4102 pts 0:01:12 eta 0:00:45
+▸ Phase 2/3  Status  132 queries of up to 10 repos
+  Status ━━━━━━━━━━━━━╺━━━━━━━━━  81/132  61% 4102 pts 0:01:12 eta 0:00:45
 ```
 
 The points figure is colour-coded — green above 2,000, yellow down to the 200-point floor, red
@@ -806,13 +854,18 @@ to one line per step (every page during discovery, every tenth batch afterwards)
 files readable and greppable:
 
 ```text
-  Status 10/62  4102 pts
+  Status 10/132  4102 pts
 ```
 
 The run ends with a `Run diagnostics` table — queries issued, retries, batches split, repositories
 skipped, REST requests, points spent and wall time — so a slow or partial sweep can be explained
 after the fact rather than guessed at. Counters that represent failures stay dim while they are
 zero and turn yellow or red when they are not.
+
+A rate-limited request is retried after every worker has paused for a minute, or for as long as
+GitHub's `Retry-After` asks (five minutes at most). Timeouts, dropped connections, 5xx answers and
+unreadable responses are retried with a growing delay. Only when the retries run out is a batch
+split, and a repository that still fails on its own is skipped.
 
 `--verbose` adds the detail behind those counters: each discovery page and its cursor, every retry
 with its backoff and the error that caused it, each batch split, and — for every repository
@@ -883,6 +936,149 @@ The `Source` column is spent on the repository count instead, since which API co
 per-repository fact that a PMC of several repositories can only blur. The CSV keeps it, reading
 `mixed` where a PMC's repositories were counted different ways.
 
+#### Splitting by Runner Label
+
+`--by-label` shows which kind of runner the jobs are waiting for or holding. It adds a third table,
+most queued first, with the repositories that use each label the most:
+
+```text
+Split by RUNNER label
+┏━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Runner label  ┃ Queued ┃ Running ┃ Repos ┃ Heaviest repositories ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│ ubuntu-latest │     40 │      95 │     2 │ airflow, spark        │
+│ ubuntu-slim   │      2 │      12 │     1 │ airflow               │
+├───────────────┼────────┼─────────┼───────┼───────────────────────┤
+│ TOTAL         │     42 │     107 │     2 │ 2 labels              │
+└───────────────┴────────┴─────────┴───────┴───────────────────────┘
+```
+
+In the two main tables the last column becomes each row's own split, as `label=queued/running`.
+With `--csv` the split is written to `<path>-by-label.csv` and the other two files gain a `labels`
+column; with `--json` it is under `by_label`, and each row gains `labels`.
+
+A job that asks for several labels is counted once, under the whole set (`linux, self-hosted`), so
+the split adds up to the totals. Some self-hosted providers put the run ID in the label; it is shown
+as `*` (`runs-on=*/env=flex/...`) so that their runs group together. Jobs that GitHub lists without labels appear as `(none)`, and those
+of a repository whose REST re-count failed as `(unknown)`.
+
+GraphQL does not expose runner labels, so this re-counts **every** repository with jobs over REST:
+one call per repository plus one per active run, on top of a normal sweep. Those counts can differ
+slightly from a run without the flag, because REST counts only GitHub Actions jobs while the GraphQL
+sample also sees check runs reported by other apps.
+
+#### Scheduled Snapshots
+
+One sweep is a moment. Patterns such as busy hours, which projects queue every day, and how
+`ubuntu-latest` and `ubuntu-slim` share the load only show up across many. So
+[`actions-queue-snapshot.yml`](.github/workflows/actions-queue-snapshot.yml) runs a `--by-label`
+sweep every three hours (and on manual dispatch). Each run keeps its result as an
+`actions-queue-snapshot` artifact for 31 days.
+
+`--snapshot-dir DIR` writes the raw data behind the tables to
+`DIR/<org>-actions-queue-<YYYY-MM-DDTHH-MM-SSZ>.json`. The name uses the UTC time the sweep
+started, with hyphens in place of colons so that names sort in time order. The file is compact
+JSON:
+
+- `captured_at` / `finished_at`, the `org`, and the sweep `parameters` (`prs`, `suites`,
+  `by_label`, ...);
+- `repo_list`: where the repository list came from (`cache` for the scheduled runs), how many
+  repositories it held and how old it was;
+- `totals`: the same figures as `--json`, including `truncated`;
+- `counters`: `repos_skipped`, `batch_splits`, `repos_recounted`, `rest_recount_failures` and the
+  like, which show how complete the run was;
+- `repos`: one row per repository swept, sorted by name, **idle ones included**, so that an idle
+  repository can be told apart from one the sweep never reached;
+- `by_label`, with `--by-label`.
+
+`schema_version` is bumped whenever a field changes meaning. To fetch every snapshot still
+retained into the current directory:
+
+```bash
+gh api --paginate \
+  "repos/apache/infrastructure-actions/actions/artifacts?name=actions-queue-snapshot&per_page=100" \
+  --jq '.artifacts[] | select(.expired | not) | .id' |
+while read -r id; do
+  gh api "repos/apache/infrastructure-actions/actions/artifacts/${id}/zip" > "snapshot-${id}.zip" &&
+    unzip -oq "snapshot-${id}.zip" && rm "snapshot-${id}.zip"
+done
+```
+
+The job uses the workflow's own `GITHUB_TOKEN`, whose rate limits are not those of a personal
+token. If its snapshots show `truncated` or a non-zero `repos_skipped` or
+`rest_recount_failures`, the sweep is outgrowing that budget. The job summary reports skipped
+repositories too. The earliest snapshots can be missing hundreds of repositories, because
+rate-limited queries were not retried then; check `repos_skipped` before comparing totals.
+
+#### The Trends Report
+
+After each scheduled snapshot, [`actions-queue-report.py`](utils/actions-queue-report.py) writes the
+trends across all of them to the job summary, as charts and tables: load per 3 hours, day, week and month,
+the PMCs that queue the most on average and at peaks, how full each group of runners is, the busiest
+hours, and who starts the most runs. To see it, open the latest run of
+[Snapshot Actions queue](https://github.com/apache/infrastructure-actions/actions/workflows/actions-queue-snapshot.yml).
+
+It works in three steps, so that each can change without the others:
+
+1. **Collect.** New snapshots are merged into a compact history, kept as the
+   `actions-queue-history` artifact and passed on from run to run. Snapshots expire after 31 days;
+   the history keeps their figures for a year. The artifact itself lasts 90 days, so it survives as
+   long as the workflow is not stopped for longer.
+2. **Measure.** Each metric becomes a series of values over time, per PMC, repository, runner label
+   or runner pool.
+3. **Render.** The sections listed in
+   [`utils/actions-queue-report.toml`](utils/actions-queue-report.toml) are drawn in that order.
+
+Most changes need only that file. For example, this adds the repositories that start the most runs:
+
+```toml
+[[section]]
+kind = "ranking"
+title = "Repositories starting the most runs"
+metric = "runs"
+by = "repo"
+windows = ["week"]
+top = 20
+```
+
+| `kind` | Shows | Options |
+|--------|-------|---------|
+| `headline` | The latest snapshot next to the 7-day average and 30-day peak | |
+| `trend` | Average and peak per period, and who is behind the first metric | `metrics`, `periods`, `by`, `contributors` |
+| `ranking` | Who accounts for most of a metric, with share, peak and daily trend | `metric`, `by`, `windows`, `top`, `chart` |
+| `peaks` | The highest moments, and who was behind each | `metric`, `by`, `window`, `top`, `contributors` |
+| `utilisation` | Running jobs against capacity, and how often jobs wait | `by`, `windows`, `top` |
+| `hours` | The average through the day | `metric`, `window` |
+
+- `metric`: `queued_jobs`, `running_jobs`, or `runs` (workflow runs started per day).
+- `by`: `pmc`, `repo`, `label`, or `pool`, a group of labels defined under `[pools]`. `runs` can only
+  be split by `pmc` or `repo`.
+- `contributors`: how many of the largest to name for each row. In `trend`, 0 leaves the column out.
+- `windows`: `day`, `week`, `month`, each the time up to now. One is left out while it holds nothing
+  more than a shorter one.
+- `periods`: `hour`, `day`, `week`, `month`, by the calendar in UTC. `hour` shows the last 16 three-hour
+  slots that have a snapshot, normally two days. It does not suit `runs`, which is counted per day.
+
+A new kind of section is one function in the script, registered with `@section`. A mistake in the
+file is reported by section and option name. To try a change, download some snapshots and run:
+
+```bash
+uv run utils/actions-queue-report.py --offline --snapshot-dir snapshots
+```
+
+How to read it:
+
+- A snapshot is taken every three hours, so a short burst between two of them goes unseen. Peaks are
+  the highest *observed* values.
+- Runner capacity needs `admin:org` to read. Until it is set under `[capacity]`, utilisation is
+  measured against the most jobs ever seen running at once, which overstates it.
+- Snapshots that skipped repositories are left out of averages when at least half are complete.
+  Otherwise they are included and the figures are marked.
+- Runs are counted once a day, for the day before, and only for repositories that had a job in one
+  of that day's snapshots.
+
+A report that fails does not fail the workflow, and leaves the stored history as it was.
+
 #### The Stored Repository List
 
 Discovery is the slowest and most rate-limit-hungry phase of a sweep — it walks every repository in
@@ -902,6 +1098,9 @@ The list is named after the organisation it describes, so `--org` other than `ap
 stored list of its own and discovers, rather than answering from apache's. `--include-archived`
 also falls through to discovery, because the stored list holds no archived repositories.
 
+Discovery always skips private repositories, even when your token can see them, because the list is
+published here. To sweep private repositories, name them in a local file passed with `--repos-file`.
+
 **It must be refreshed periodically.** A stored list only ages in one direction — repositories are
 created, archived, and adopt Actions after it was written — and a stale list fails silently,
 because the sweep reports totals across the repositories it was given without any way to know which
@@ -916,6 +1115,29 @@ from the same pass. The list is only rewritten once discovery has succeeded — 
 partway through costs time, not the list you already had. Commit the result; the diff shows exactly
 which repositories joined and left.
 
+#### The Repository Cache
+
+`--repo-cache PATH` replaces the stored list with one the script maintains itself. The scheduled
+snapshot uses it, carrying the file from run to run with `actions/cache`. What a run does depends
+on the file's state:
+
+| Cache | What happens |
+|-------|--------------|
+| Under 24 hours old | Used as it is, with no requests. |
+| Older, or its last update had failures | **Incremental update**: only repositories that may have changed are checked. |
+| Missing, unreadable, or not fully rebuilt for 30 days | **Full rebuild**: every active repository is checked. |
+
+An incremental update lists the organisation's repositories without reading any files (about 35
+queries), then looks for workflow files only where the last push or the default branch differs from
+the cache. Nothing else can change the answer, so the other entries stand. New, renamed and
+unarchived repositories are not in the cache yet and get checked; deleted, archived and private
+ones are no longer listed and drop out.
+
+If the organisation cannot be listed, the run continues with the cache it has. Without one, or when
+the very first build has gaps, it uses the stored list instead. A repository whose check fails keeps its previous answer and is checked
+again on the next run. A repository that adopts Actions shows up within about a day; delete the
+file to force a rebuild.
+
 #### Rate Limits
 
 A full sweep of the `apache` organisation is not free: GraphQL charges by node count, and the cost
@@ -929,14 +1151,17 @@ only reaches 57% -- and every repository it fails to cover costs about one cheap
 The two budgets are separate pools of 5,000, and a full REST pass uses only ~2,100-2,800 calls, so
 GraphQL points are the scarce resource, not REST calls. Keeping the cheap pass genuinely cheap is
 therefore also what keeps the sweep accurate. Each run prints the open-PR distribution during
-discovery, so the trade-off can be re-checked against the organisation as it is today. Three safeguards keep a
-sweep inside the caller's hourly allowance:
+discovery, so the trade-off can be re-checked against the organisation as it is today. These safeguards keep a
+sweep inside GitHub's limits:
 
 - every query asks for `rateLimit { cost remaining resetAt }`, and the sweep stops with a warning
   once fewer than 200 points remain, reporting partial counts rather than dying;
-- transient failures (502, and rate-limit rejections) are retried with 4s/16s/64s backoff, because
-  GitHub enforces a per-minute points cap as well as the hourly one;
-- `--workers` defaults to 3 — higher concurrency reliably trips that per-minute cap mid-sweep.
+- transient failures such as a 502 are retried with 4s/16s/64s backoff, and a rate-limit rejection
+  pauses every worker, because GitHub enforces a per-minute points cap as well as the hourly one;
+- `--workers` defaults to 3 — higher concurrency reliably trips that per-minute cap mid-sweep. The
+  scheduled snapshot uses 2, since nobody waits for it;
+- `--batch-size` defaults to 10, because GitHub also caps the work a single query may do. At 20,
+  dozens of batches per sweep failed with `RESOURCE_LIMITS_EXCEEDED` and were split and sent again.
 
 Note that the REST `/rate_limit` endpoint is **not** a reliable pre-flight check here: it can report
 a full GraphQL budget (`5000/5000, used=0`) while the API is actively rejecting queries with

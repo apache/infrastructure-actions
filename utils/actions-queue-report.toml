@@ -1,0 +1,98 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# What utils/actions-queue-report.py puts in the job summary, in order. Add, remove or
+# reorder [[section]] entries freely. See README.md, "The Trends Report", for every option.
+
+title = "Actions queue trends"
+
+# Snapshots older than this leave the history.
+history_days = 366
+
+# Runner labels are grouped into pools: the first pattern that matches wins, and a label
+# that matches none counts as "other". Patterns are Python regular expressions.
+[pools]
+"self-hosted" = "self-hosted|runs-on=|codebuild"
+"ubuntu-slim" = "^ubuntu-slim$"
+"ubuntu" = "^ubuntu-"
+"windows" = "^windows-"
+"macos" = "^macos-"
+
+# Jobs each pool can run at once. Without a number, utilisation is measured against the
+# most jobs ever seen running there, which understates the real capacity.
+[capacity]
+# "ubuntu" = 900
+
+[[section]]
+kind = "headline"
+title = "Right now"
+
+[[section]]
+kind = "trend"
+title = "Queue and runner load over time"
+metrics = ["queued_jobs", "running_jobs"]
+periods = ["day", "hour", "week", "month"]
+by = "pmc"
+contributors = 3
+
+[[section]]
+kind = "ranking"
+title = "PMCs queueing the most"
+metric = "queued_jobs"
+by = "pmc"
+windows = ["day", "week", "month"]
+top = 10
+chart = true
+
+[[section]]
+kind = "peaks"
+title = "Biggest queue peaks"
+metric = "queued_jobs"
+by = "pmc"
+window = "month"
+top = 10
+contributors = 3
+
+[[section]]
+kind = "utilisation"
+title = "Runner utilisation"
+by = "pool"
+windows = ["day", "week", "month"]
+top = 10
+
+[[section]]
+kind = "ranking"
+title = "Most contended runner labels"
+metric = "queued_jobs"
+by = "label"
+windows = ["week"]
+top = 10
+
+[[section]]
+kind = "hours"
+title = "Busiest hours (UTC)"
+metric = "queued_jobs"
+window = "month"
+
+[[section]]
+kind = "ranking"
+title = "PMCs starting the most workflow runs"
+metric = "runs"
+by = "pmc"
+windows = ["day", "week", "month"]
+top = 10

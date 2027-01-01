@@ -63,7 +63,8 @@ That's it — two steps. The `actions/checkout` step checks out your repo so `.g
 | Input | Required | Default | Description |
 |---|---|---|---|
 | `scan-glob` | No | `.github/**/*.yml` | Glob pattern for YAML files to scan for action refs |
-| `expiry-warning-days` | No | `30` | Emit a non-failing warning when a workflow pins an allowlisted action whose approved version expires within this many days. Set to `0` to warn only once a pin has actually expired. |
+| `expiry-warning-days` | No | `30` | Emit a warning when a workflow pins an allowlisted action whose approved version expires within this many days. Set to `0` to warn only once a pin has actually expired. |
+| `fail-on-expiry` | No | `false` | Set to `true` to fail the check, instead of only warning, when a pin expires within `expiry-warning-days`. See [Failing on expiry](#failing-on-expiry). |
 | `lockfile` | No | `.github/workflows/actions.lock` | Workflow lockfile written by `gh actions-lock`. When it exists, locked refs are checked by their locked commit; see [Workflow lockfiles](#workflow-lockfiles). |
 
 ### Custom scan glob
@@ -127,6 +128,12 @@ lockfile, and the ASF org allowlist is enforced against that commit. The check d
 - Every dependency in the lockfile is checked by its locked commit too, including actions that a locked composite
   action uses. The runner enforces the allowlist on those as well, so this catches a transitive violation before
   it becomes a startup failure.
+- The lockfile records a dependency by repository (`r-lib/actions@<sha>`), not by the sub-path action that runs
+  (`r-lib/actions/setup-r`). So an entry that comes only from the lockfile also passes when an allowlist pattern for
+  a sub-path of that repository allows the commit: `r-lib/actions/*@*` allows `r-lib/actions@<sha>`. A `uses:` line
+  is still checked exactly as written. Since the lockfile does not say which sub-path of a nested dependency runs, an
+  unreviewed sub-path action used inside a locked composite at an allowed commit passes this check; the runner still
+  rejects it when the job starts.
 
 A lockfile entry whose commit is missing or malformed is not trusted: its ref is checked as written.
 
@@ -147,7 +154,7 @@ that expires within `expiry-warning-days` (default 30):
 ::warning file=.github/workflows/ci.yml::some-org/some-action@abc123 is allowlisted but its approved pin expires on 2026-07-25 (in 12 day(s)); bump to a newer approved version to avoid a future CI failure.
 ```
 
-Warnings never change the exit code — they surface in the job log and the PR
+By default, warnings don't change the exit code — they surface in the job log and the PR
 "Files changed" annotations so you can bump the pin before it breaks. This is
 best-effort: if `actions.yml` can't be fetched, the check still runs, just
 without expiry warnings.
@@ -157,6 +164,36 @@ without expiry warnings.
   with:
     expiry-warning-days: "60"   # start warning two months ahead
 ```
+
+#### Failing on expiry
+
+Warnings are easy to miss, and a pin that expires unnoticed can break a workflow
+that is hard to rerun, such as one that publishes a release after its vote has
+passed. Set `fail-on-expiry` to turn the warnings into errors and fail the check.
+The pin needs the same upgrade either way, but you can make it before anything
+breaks:
+
+```yaml
+- uses: apache/infrastructure-actions/allowlist-check@main
+  with:
+    fail-on-expiry: "true"
+    expiry-warning-days: "14"   # fail in the last two weeks
+```
+
+A pin can enter the window while nobody touches `.github/`, so also run the
+check on a schedule:
+
+```yaml
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+```
+
+GitHub runs schedules on the default branch only. Before you release from another
+branch, start the check there by hand (`workflow_dispatch`).
+
+The check doesn't replace automated updates, such as Dependabot. It catches the
+pins that those miss.
 
 ## Dependencies
 

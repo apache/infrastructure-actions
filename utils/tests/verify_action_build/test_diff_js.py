@@ -19,6 +19,7 @@
 from pathlib import Path
 
 from verify_action_build.diff_js import (
+    rebuild_produced_no_js,
     _collect_compiled_js,
     beautify_js,
     diff_js_files,
@@ -73,6 +74,38 @@ class TestIsMinified:
 
     def test_empty_file_is_not_minified(self):
         assert is_minified("") is False
+
+
+
+class TestRebuildProducedNoJs:
+    """Tell "the build failed" apart from "the build made different code"."""
+
+    def _dirs(self, tmp_path, original, rebuilt):
+        for name, files in (("original", original), ("rebuilt", rebuilt)):
+            for f in files:
+                path = tmp_path / name / f
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("a()")
+            (tmp_path / name).mkdir(parents=True, exist_ok=True)
+        return tmp_path / "original", tmp_path / "rebuilt"
+
+    def test_nothing_rebuilt(self, tmp_path):
+        dirs = self._dirs(tmp_path, ["index.js"], [])
+        assert rebuild_produced_no_js(*dirs) is True
+
+    def test_kept_file_does_not_count_as_rebuilt(self, tmp_path):
+        dirs = self._dirs(tmp_path, ["index.js", "post.js"], ["post.js"])
+        assert rebuild_produced_no_js(*dirs, kept_files={Path("post.js")}) is True
+
+    def test_some_output_is_not_a_failed_build(self, tmp_path):
+        dirs = self._dirs(tmp_path, ["index.js", "post.js"], ["post.js"])
+        assert rebuild_produced_no_js(*dirs) is False
+
+    def test_nothing_to_rebuild_is_not_a_failed_build(self, tmp_path):
+        dirs = self._dirs(tmp_path, ["index.js"], ["index.js"])
+        assert rebuild_produced_no_js(*dirs, kept_files={Path("index.js")}) is False
+        dirs = self._dirs(tmp_path / "empty", [], [])
+        assert rebuild_produced_no_js(*dirs) is False
 
 
 class TestBeautifyJs:

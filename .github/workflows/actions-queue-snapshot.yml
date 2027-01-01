@@ -1,0 +1,110 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# Every three hours, sweeps the apache org with utils/actions-queue-status.py
+# and keeps the raw result -- every repo's queued and running jobs, split by
+# runner label -- as a date-named JSON artifact for a month, so runner load
+# can be analysed over time. See README.md, "Scheduled Snapshots". Then reports the trends
+# across all of them in the job summary. See README.md, "The Trends Report".
+name: Snapshot Actions queue
+
+on:
+  schedule:
+    # Off the top of the hour, when scheduled workflows pile up org-wide.
+    - cron: "37 */3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    name: snapshot
+    # Forks that enable Actions would only duplicate the same public data.
+    if: github.repository == 'apache/infrastructure-actions'
+    # Not ubuntu-slim: its 15-minute job limit is shorter than a full sweep.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read  # checkout of utils/; the swept repos are public
+      actions: read  # earlier snapshots and the history, kept as this workflow's artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+
+      # The list of repos that use Actions. The script decides when it is due for an update.
+      # Cache entries cannot be overwritten, so each run saves its own and restores the latest.
+      - name: Restore the repo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: repo-cache
+          key: actions-queue-repos-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: actions-queue-repos-
+
+      # Nobody waits for this run, so it trades speed for fewer rate-limit pauses.
+      - name: Sweep the org
+        run: |
+          uv run utils/actions-queue-status.py --no-gh --by-label --no-color \
+            --workers 2 --repo-cache repo-cache/apache.json --snapshot-dir snapshots
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Summarize
+        run: |
+          jq -r '"\(.captured_at): \(.totals.running_jobs) running, \(.totals.queued_jobs) queued across \(.totals.repos_active) of \(.totals.repos_with_actions) repos" + (if (.counters.repos_skipped // 0) > 0 then ", \(.counters.repos_skipped) repos skipped" else "" end) + (if .totals.truncated then " (partial: points budget ran out)" else "" end)' \
+            snapshots/*.json >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Keep the snapshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          # One name for every run, so the artifacts API can list them all
+          # with ?name=; the file inside carries the capture time.
+          name: actions-queue-snapshot
+          path: snapshots/
+          if-no-files-found: error
+          retention-days: 31
+
+      # Trends across all snapshots, after this one is safely stored: a report that fails
+      # must not cost a snapshot. What it shows is set in utils/actions-queue-report.toml.
+      - name: Report trends
+        id: report
+        continue-on-error: true
+        run: |
+          uv run utils/actions-queue-report.py --snapshot-dir snapshots \
+            --history history/history.json --output "${GITHUB_STEP_SUMMARY}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Snapshots expire after a month; the history carries their figures on from run to run.
+      - name: Keep the history
+        if: steps.report.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: actions-queue-history
+          path: history/
+          if-no-files-found: error
+          retention-days: 90

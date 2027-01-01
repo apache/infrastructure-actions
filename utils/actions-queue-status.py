@@ -40,10 +40,12 @@ Two phases, both GraphQL:
    tree directly, so a repo counts as using Actions only when it really has workflow
    files on its default branch. It is skipped when the org's repo list is already
    stored beside this script; --delete-cached-projects re-discovers and rewrites it.
+   --repo-cache keeps a list of its own up to date instead, re-checking what changed.
 2. Status — batch the surviving repos into aliased queries (one request covers many
    repos) and count check runs, which map one-to-one onto workflow jobs. A repo with
    more open PRs than the sample size cannot be covered that way, so those — and only
-   those — are re-counted exactly over REST.
+   those — are re-counted exactly over REST. --by-label sends every repo with jobs
+   through that pass, because only REST says which runner labels a job asked for.
 
 Progress and diagnostics go to stderr — a live progress bar per phase on a terminal, one
 line per step when the output is piped — so stdout stays clean for `--json`.
@@ -55,6 +57,8 @@ Usage:
     uv run utils/actions-queue-status.py --repos-file /tmp/repos.txt --top 40
     uv run utils/actions-queue-status.py --repos-file utils/apache-actions-repos.txt
     uv run utils/actions-queue-status.py --save-repos utils/apache-actions-repos.txt
+    uv run utils/actions-queue-status.py --by-label
+    uv run utils/actions-queue-status.py --snapshot-dir snapshots
     uv run utils/actions-queue-status.py --verbose
 """
 
@@ -70,7 +74,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -107,7 +111,15 @@ APPROVAL_RUN_STATES = {"waiting", "action_required", "requested", "pending"}
 # GitHub answers a query it considers too expensive with a bare 502 rather than a typed
 # error, and enforces the points budget per minute as well as per hour — so a burst
 # trips it even when the hourly balance looks healthy. Both are worth waiting out.
-RETRYABLE = ("502", "503", "504", "rate limit", "RATE_LIMIT", "secondary rate", "timeout")
+RATE_LIMITED = ("rate limit", "rate-limit", "RATE_LIMIT", "HTTP 429")
+UNREADABLE = "unreadable response"
+RETRYABLE = ("502", "503", "504", "timeout", "connection failed", UNREADABLE, *RATE_LIMITED)
+
+# Seconds every worker stays quiet once one of them is rate limited. GitHub asks for at
+# least a minute unless it sends Retry-After; the cap keeps an hourly reset from stalling
+# the sweep for longer than it is worth.
+RATE_LIMIT_PAUSE = 60
+RATE_LIMIT_PAUSE_MAX = 300
 
 # Points held back so a sweep never leaves the caller's hourly budget at zero.
 BUDGET_FLOOR = 200
@@ -144,6 +156,7 @@ query($org: String!, $after: String) {
         name
         isArchived
         isDisabled
+        isPrivate
         defaultBranchRef { name }
         pullRequests(states: OPEN) { totalCount }
         workflows: object(expression: "HEAD:.github/workflows") {
@@ -155,6 +168,24 @@ query($org: String!, $after: String) {
   rateLimit { cost remaining resetAt }
 }
 """ % {"page": DISCOVERY_PAGE_SIZE}
+
+WORKFLOWS_FIELD = (
+    'workflows: object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name } } }'
+)
+
+# The org's repos with no file or PR lookups, which makes pages of 100 safe. By name, not by
+# push: a push partway through would move a repo to a page already read, and lose it.
+REPO_INDEX_QUERY = """
+query($org: String!, $after: String) {
+  organization(login: $org) {
+    repositories(first: 100, after: $after, orderBy: {field: NAME, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { name isArchived isDisabled isPrivate pushedAt defaultBranchRef { name } }
+    }
+  }
+  rateLimit { cost remaining resetAt }
+}
+"""
 
 STATUS_FRAGMENTS = """
 fragment CI on Repository {
@@ -199,6 +230,14 @@ PMC_CSV_HEADER = [
     "source",
     "repositories",
 ]
+
+LABEL_CSV_HEADER = ["label", "queued_jobs", "running_jobs", "repos", "repositories"]
+
+# Buckets for jobs with no label to report, so the per-label counts still add up to the
+# totals: REST listed the job without labels, or the repo's REST re-count failed and only
+# its label-less GraphQL sample is left.
+NO_LABEL = "(none)"
+UNKNOWN_LABEL = "(unknown)"
 
 
 class Tracker:
@@ -410,6 +449,7 @@ class GraphQLClient:
         self._lock = threading.Lock()
         self._remaining: int | None = None
         self._first_remaining: int | None = None
+        self._quiet_until = 0.0
         if use_requests and not token:
             raise SystemExit(
                 "--no-gh requires --github-token, GH_TOKEN, GITHUB_TOKEN or an authenticated gh CLI"
@@ -457,18 +497,57 @@ class GraphQLClient:
         try:
             return json.loads(result.stdout), ""
         except json.JSONDecodeError:
-            return None, result.stdout.strip()[:200]
+            return None, f"{UNREADABLE}: {result.stdout.strip()[:150]}"
 
-    def _call_requests(self, query: str, variables: dict) -> tuple[dict | None, str]:
-        response = requests.post(
-            GITHUB_GRAPHQL_URL,
-            headers={"Authorization": f"bearer {self.token}", "Accept": "application/json"},
-            json={"query": query, "variables": variables},
-            timeout=60,
-        )
-        if response.status_code != 200:
-            return None, f"HTTP {response.status_code}: {response.text[:150]}"
-        return response.json(), ""
+    def _call_requests(self, method: str, url: str, **kwargs) -> tuple[dict | None, str]:
+        """Send one request, returning the payload, or None and why there is none."""
+        headers = {"Authorization": f"bearer {self.token}", "Accept": "application/json"}
+        try:
+            response = requests.request(method, url, headers=headers, timeout=60, **kwargs)
+        except requests.exceptions.Timeout as exc:
+            return None, f"timeout: {exc}"[:200]
+        except requests.exceptions.RequestException as exc:
+            return None, f"connection failed: {exc}"[:200]
+        try:
+            payload = response.json()
+        except requests.exceptions.JSONDecodeError:
+            payload = None
+        if response.status_code == 200:
+            if payload is None:
+                # Seen under load: a 200 whose body is empty or an HTML error page.
+                return None, f"HTTP 200, {UNREADABLE}: {response.text[:150]}"
+            return payload, ""
+        # The message goes first: the raw body can open with a long documentation URL, and
+        # cutting that short loses the words that tell a rate limit from a refusal.
+        reason = response.text[:150]
+        if isinstance(payload, dict) and payload.get("message"):
+            reason = f"{payload['message']} ({payload.get('documentation_url')})"
+        error = f"HTTP {response.status_code}: {reason}"
+        retry_after = response.headers.get("Retry-After", "")
+        if retry_after.isdecimal():
+            self._go_quiet(int(retry_after))
+        return None, error
+
+    def _go_quiet(self, seconds: int) -> None:
+        """Hold back every worker's next request: the limit is on the token, not the thread."""
+        until = time.monotonic() + min(seconds, RATE_LIMIT_PAUSE_MAX)
+        with self._lock:
+            self._quiet_until = max(self._quiet_until, until)
+
+    def _wait_while_quiet(self) -> None:
+        while True:
+            with self._lock:
+                left = self._quiet_until - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(left)
+
+    def _backoff(self, error: str, delay: int) -> int:
+        """Return how long to sleep before a retry; a rate limit pauses all workers instead."""
+        if not any(marker in error for marker in RATE_LIMITED):
+            return delay
+        self._go_quiet(RATE_LIMIT_PAUSE)
+        return 0
 
     def query(self, query: str, variables: dict | None = None, attempts: int = 4) -> dict:
         """Run a query, retrying transient failures, and return the payload.
@@ -479,9 +558,12 @@ class GraphQLClient:
         variables = variables or {}
         error = "no attempt made"
         for attempt in range(attempts):
+            self._wait_while_quiet()
             self._count("graphql_queries")
             payload, error = (
-                self._call_requests(query, variables)
+                self._call_requests(
+                    "POST", GITHUB_GRAPHQL_URL, json={"query": query, "variables": variables}
+                )
                 if self.use_requests
                 else self._call_gh(query, variables)
             )
@@ -493,17 +575,18 @@ class GraphQLClient:
             if not any(marker in error for marker in RETRYABLE):
                 self._detail(f"[yellow]query failed, not retryable:[/] {escape(error)}")
                 break
+            # 4s, 16s, 64s, so a struggling server gets real time to recover. Worked out
+            # even for the last attempt: other workers, and the halves of a split batch,
+            # have to sit out a rate limit that this query gives up on.
+            delay = self._backoff(error, 4 ** (attempt + 1))
             if attempt == attempts - 1:
                 # Nothing follows the last attempt, so sleeping its backoff would only
                 # delay the give-up by minutes.
                 break
-            # 4s, 16s, 64s. The per-minute points cap needs real time to drain; a tight
-            # retry only burns more of the budget it is waiting on.
-            delay = 4 ** (attempt + 1)
             self._count("graphql_retries")
             self._detail(
-                f"[yellow]query attempt {attempt + 1}/{attempts} failed, retrying in "
-                f"{delay}s:[/] {escape(error)}"
+                f"[yellow]query attempt {attempt + 1}/{attempts} failed, retrying "
+                f"{f'in {delay}s' if delay else 'after the rate-limit pause'}:[/] {escape(error)}"
             )
             time.sleep(delay)
         self._count("graphql_failures")
@@ -512,16 +595,12 @@ class GraphQLClient:
     def rest(self, path: str, attempts: int = 3) -> dict | None:
         """GET a REST endpoint, retrying transient failures. None when it cannot be read."""
         for attempt in range(attempts):
+            self._wait_while_quiet()
             self._count("rest_requests")
             if self.use_requests:
-                response = requests.get(
-                    f"{GITHUB_REST_URL}/{path}",
-                    headers={"Authorization": f"bearer {self.token}", "Accept": "application/json"},
-                    timeout=60,
-                )
-                if response.status_code == 200:
-                    return response.json()
-                error = f"HTTP {response.status_code}"
+                payload, error = self._call_requests("GET", f"{GITHUB_REST_URL}/{path}")
+                if payload is not None:
+                    return payload
             else:
                 result = subprocess.run(
                     ["gh", "api", "--method", "GET", path], capture_output=True, text=True, check=False
@@ -538,13 +617,14 @@ class GraphQLClient:
                 self._count("rest_failures")
                 self._detail(f"[yellow]REST {escape(path)} failed:[/] {escape(error)}")
                 return None
+            delay = self._backoff(error, 5 * (attempt + 1))
             if attempt == attempts - 1:
                 break  # As above: no attempt follows, so the backoff would buy nothing.
-            delay = 5 * (attempt + 1)
             self._count("rest_retries")
             self._detail(
                 f"[yellow]REST {escape(path)} attempt {attempt + 1}/{attempts} failed, "
-                f"retrying in {delay}s:[/] {escape(error)}"
+                f"retrying {f'in {delay}s' if delay else 'after the rate-limit pause'}:[/] "
+                f"{escape(error)}"
             )
             time.sleep(delay)
         self._count("rest_failures")
@@ -617,7 +697,11 @@ def report_pr_distribution(reporter: Reporter, open_pr_counts: list[int]) -> Non
 
 
 def discover_repos(client: GraphQLClient, reporter: Reporter, org: str, include_archived: bool) -> list[str]:
-    """Return every non-archived repo in the org that defines workflow files."""
+    """Return every public, non-archived repo in the org that defines workflow files.
+
+    Private repos are always skipped, even though the caller's token may see them: the
+    result gets written to a list that is committed to a public repository.
+    """
     repos: list[str] = []
     open_pr_counts: list[int] = []
     scanned = 0
@@ -641,6 +725,9 @@ def discover_repos(client: GraphQLClient, reporter: Reporter, org: str, include_
             page_number += 1
             for node in page["nodes"]:
                 scanned += 1
+                if node["isPrivate"]:
+                    skipped += 1
+                    continue
                 if node["isDisabled"] or (node["isArchived"] and not include_archived):
                     skipped += 1
                     continue
@@ -660,7 +747,7 @@ def discover_repos(client: GraphQLClient, reporter: Reporter, org: str, include_
             cursor = page["pageInfo"]["endCursor"]
     reporter.log(
         f"  {scanned} repos scanned, [bold]{len(repos)}[/] use GitHub Actions "
-        f"([dim]{skipped} archived, disabled or empty[/])",
+        f"([dim]{skipped} private, archived, disabled or empty[/])",
         "cyan",
     )
     report_pr_distribution(reporter, open_pr_counts)
@@ -752,6 +839,28 @@ def run_batch(
     ]
 
 
+def printable(text: str) -> str:
+    """Replace control characters: a PR author picks its labels, and they reach a terminal."""
+    return "".join(char if char.isprintable() else "?" for char in text)
+
+
+def needs_recount(row: dict, prs: int, suites: int, by_label: bool) -> bool:
+    """Report whether a repo's GraphQL sample has to be replaced by a REST re-count.
+
+    The GraphQL pass covered a repo exhaustively only if *both* of its sampling limits
+    held: no more open PRs than --prs, and no commit carrying more check suites than
+    --suites. Checking only the first is not enough — a repo with a single open PR can
+    still have a dozen suites on its head commit, and reading five of them under-counts
+    it badly.
+
+    Runner labels exist only in REST, so --by-label also needs every repo that has jobs,
+    however well the sample covered it. Idle repos have nothing to split and stay free.
+    """
+    if row.get("open_prs", 0) > prs or row.get("max_suites_on_a_commit", 0) > suites:
+        return True
+    return by_label and bool(row["queued_jobs"] or row["running_jobs"])
+
+
 def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: dict) -> dict:
     """Re-count one repo exactly over REST, for repos the PR window cannot cover.
 
@@ -763,11 +872,13 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
     name = row["repo"].split("/", 1)[1]
     runs = client.rest(f"repos/{org}/{name}/actions/runs?per_page=100")
     if not runs:
+        reporter.count("rest_recount_failures")
         reporter.warn(f"REST re-count of [bold]{escape(name)}[/] failed — keeping the GraphQL sample")
         return row  # Keep the GraphQL sample rather than reporting a repo as idle.
     active = [run for run in runs.get("workflow_runs", []) if run.get("status") in ACTIVE_RUN_STATES]
     queued = running = awaiting_approval = 0
     workflows: dict[str, int] = {}
+    labels: dict[str, dict[str, int]] = {}
     for run in active:
         if run["status"] in APPROVAL_RUN_STATES:
             awaiting_approval += 1
@@ -777,10 +888,19 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
         for job in jobs.get("jobs", []):
             if job["status"] not in {"queued", "in_progress"}:
                 continue
+            # The whole set is one bucket: a runner must match every label, and counting
+            # the job once per label would count it several times over. Some self-hosted
+            # providers (RunsOn, CodeBuild) embed the run id in the label; masking it keeps
+            # every run from getting a bucket of its own.
+            label = ", ".join(sorted(job.get("labels") or [])) or NO_LABEL
+            label = printable(label.replace(str(run["id"]), "*"))
+            counts = labels.setdefault(label, {"queued": 0, "running": 0})
             if job["status"] == "in_progress":
                 running += 1
+                counts["running"] += 1
             else:
                 queued += 1
+                counts["queued"] += 1
             name_of_run = run.get("name") or "?"
             workflows[name_of_run] = workflows.get(name_of_run, 0) + 1
     reporter.count("repos_recounted")
@@ -797,7 +917,41 @@ def recount_over_rest(client: GraphQLClient, reporter: Reporter, org: str, row: 
         "runs_awaiting_approval": awaiting_approval,
         "source": "rest",
         "workflows": workflows,
+        "labels": labels,
     }
+
+
+def with_labels(row: dict) -> dict:
+    """Return the row with a label split, booking its jobs as unknown if REST gave none."""
+    if "labels" in row:
+        return row
+    counts = {"queued": row["queued_jobs"], "running": row["running_jobs"]}
+    return {**row, "labels": {UNKNOWN_LABEL: counts} if any(counts.values()) else {}}
+
+
+def labels_by_load(labels: dict[str, dict[str, int]]) -> list[tuple[str, dict[str, int]]]:
+    """Order a label split by total jobs, heaviest first, then by name."""
+    return sorted(labels.items(), key=lambda item: (-sum(item[1].values()), item[0]))
+
+
+def group_by_label(rows: list[dict]) -> list[dict]:
+    """Aggregate per-repo label splits into one row per label set, most queued first."""
+    groups: dict[str, dict] = {}
+    for row in rows:
+        name = row["repo"].split("/")[-1]
+        for label, counts in row["labels"].items():
+            group = groups.setdefault(
+                label, {"label": label, "queued_jobs": 0, "running_jobs": 0, "load": {}}
+            )
+            group["queued_jobs"] += counts["queued"]
+            group["running_jobs"] += counts["running"]
+            group["load"][name] = counts
+    for group in groups.values():
+        # Heaviest first, so the repos holding a label up survive the table's truncation.
+        group["repos"] = [name for name, _ in labels_by_load(group.pop("load"))]
+    return sorted(
+        groups.values(), key=lambda row: (-row["queued_jobs"], -row["running_jobs"], row["label"])
+    )
 
 
 def pmc_of(repo: str) -> str:
@@ -841,6 +995,12 @@ def group_by_pmc(rows: list[dict], population: list[str] | None = None) -> list[
         group["runs_awaiting_approval"] += row.get("runs_awaiting_approval", 0) or 0
         group["repos"].append(name)
         group["sources"].add(row.get("source", "graphql"))
+        if "labels" in row:
+            merged = group.setdefault("labels", {})
+            for label, counts in row["labels"].items():
+                total = merged.setdefault(label, {"queued": 0, "running": 0})
+                total["queued"] += counts["queued"]
+                total["running"] += counts["running"]
     for group in groups.values():
         group["repos"].sort()
         # A repo with jobs is by definition part of its PMC's estate, so the count can
@@ -886,6 +1046,19 @@ def pmc_csv_row(row: dict) -> list:
         row["source"],
         "; ".join(row["repos"]),
     ]
+
+
+def csv_text(text: str) -> str:
+    """Quote text a spreadsheet would otherwise run as a formula."""
+    return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text
+
+
+def labels_cell(row: dict) -> str:
+    """Flatten a label split into one CSV cell of `label=queued/running` entries."""
+    return "; ".join(
+        f"{label}={counts['queued']}/{counts['running']}"
+        for label, counts in labels_by_load(row["labels"])
+    )
 
 
 ASF_HEADER = """\
@@ -989,13 +1162,21 @@ def stored_repos_file(reporter: "Reporter", args: argparse.Namespace) -> Path | 
     return path
 
 
-def write_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict, by_pmc: bool = False) -> None:
+def write_csv(
+    reporter: Reporter,
+    path: str,
+    rows: list[dict],
+    totals: dict,
+    by_pmc: bool = False,
+    by_label: bool = False,
+) -> None:
     """Write one ordering of the snapshot as CSV."""
     with open(path, "w", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(PMC_CSV_HEADER if by_pmc else CSV_HEADER)
+        writer.writerow((PMC_CSV_HEADER if by_pmc else CSV_HEADER) + (["labels"] if by_label else []))
         for row in rows:
-            writer.writerow(pmc_csv_row(row) if by_pmc else csv_row(row))
+            cells = pmc_csv_row(row) if by_pmc else csv_row(row)
+            writer.writerow(cells + ([csv_text(labels_cell(row))] if by_label else []))
         total_row = ["TOTAL", totals["queued_jobs"], totals["running_jobs"]]
         if by_pmc:
             total_row += [
@@ -1008,12 +1189,265 @@ def write_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict, by_
             ]
         else:
             total_row += ["", "", "", f"repos={totals['repos_active']}"]
-        writer.writerow(total_row)
+        writer.writerow(total_row + ([""] if by_label else []))
     reporter.success(f"Wrote {path} ({len(rows)} rows)")
 
 
+# Bump when the cache's fields change: an older file is then rebuilt, not misread.
+REPO_CACHE_SCHEMA_VERSION = 1
+# A cache this fresh is used as it is; an older one is brought up to date.
+REPO_CACHE_REFRESH_AFTER = timedelta(hours=24)
+# Updates should never drift, but checking every repo again now and then costs little and
+# puts a bound on how long any mistake can last.
+REPO_CACHE_REBUILD_AFTER = timedelta(days=30)
+WORKFLOW_CHECK_BATCH_SIZE = 50
+
+
+def read_repo_cache(reporter: "Reporter", path: Path, org: str) -> dict | None:
+    """Return the cache at `path`, or None when there is none this version can use."""
+    try:
+        cache = json.loads(path.read_text())
+        if cache["schema_version"] != REPO_CACHE_SCHEMA_VERSION or cache["org"] != org:
+            raise ValueError("written for another org or version")
+        cache["complete"] = bool(cache["complete"])
+        cache["built_at"] = datetime.fromisoformat(cache["built_at"])
+        cache["refreshed_at"] = datetime.fromisoformat(cache["refreshed_at"])
+        if not all({"pushed_at", "branch", "uses_actions"} <= set(e) for e in cache["repos"].values()):
+            raise ValueError("incomplete entries")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        reporter.warn(f"Ignoring the repo cache {escape(display_path(path))}: {escape(str(exc))}")
+        return None
+    return cache
+
+
+def write_repo_cache(path: Path, cache: dict) -> None:
+    """Write the cache in one step, so that an interrupted run leaves the old one intact."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stamps = {name: cache[name].isoformat(timespec="seconds") for name in ("built_at", "refreshed_at")}
+    partial = path.with_name(path.name + ".tmp")
+    partial.write_text(json.dumps({**cache, **stamps}, separators=(",", ":"), sort_keys=True))
+    partial.replace(path)
+
+
+def index_repos(client: GraphQLClient, reporter: Reporter, org: str) -> dict[str, dict] | None:
+    """Return every public, active repo with its last push and default branch.
+
+    Reading no files keeps this far lighter than discovery. None if any page fails: a
+    partial index would read as repos having left the org.
+    """
+    index: dict[str, dict] = {}
+    cursor = None
+    with reporter.tracker("Index", total=None, log_every=500) as tracker:
+        while True:
+            variables = {"org": org, **({"after": cursor} if cursor else {})}
+            payload = client.query(REPO_INDEX_QUERY, variables)
+            if "__error__" in payload:
+                reporter.warn(f"could not list the repos of {org}: {escape(payload['__error__'])}")
+                return None
+            page = payload["data"]["organization"]["repositories"]
+            for node in page["nodes"]:
+                hidden = node["isPrivate"] or node["isDisabled"] or node["isArchived"]
+                if node["defaultBranchRef"] and not hidden:
+                    index[node["name"]] = {
+                        "pushed_at": node["pushedAt"],
+                        "branch": node["defaultBranchRef"]["name"],
+                    }
+            tracker.advance(len(page["nodes"]), detail=reporter.points_markup())
+            if not page["pageInfo"]["hasNextPage"]:
+                return index
+            cursor = page["pageInfo"]["endCursor"]
+
+
+def check_workflows(client: GraphQLClient, reporter: Reporter, org: str, names: list[str]) -> dict[str, bool]:
+    """Report which of the named repos have workflow files, leaving out any that failed."""
+    found: dict[str, bool] = {}
+    with reporter.tracker("Check", total=len(names), log_every=500) as tracker:
+        for start in range(0, len(names), WORKFLOW_CHECK_BATCH_SIZE):
+            batch = names[start : start + WORKFLOW_CHECK_BATCH_SIZE]
+            aliases = "\n".join(
+                f'  r{number}: repository(owner: "{org}", name: "{name}") {{ {WORKFLOWS_FIELD} }}'
+                for number, name in enumerate(batch)
+            )
+            payload = client.query(f"query {{\n{aliases}\n  rateLimit {{ cost remaining resetAt }}\n}}")
+            if "__error__" in payload:
+                reporter.warn(f"workflow check of {len(batch)} repos failed: {escape(payload['__error__'])}")
+            else:
+                for number, name in enumerate(batch):
+                    found[name] = has_workflows(payload["data"][f"r{number}"] or {})
+            tracker.advance(len(batch), detail=reporter.points_markup())
+    return found
+
+
+def update_repo_cache(
+    client: GraphQLClient, reporter: Reporter, org: str, old: dict | None, now: datetime, rebuild: bool
+) -> dict | None:
+    """Bring the cache up to date, reading workflows only where the answer can have changed.
+
+    Workflow files change only with a push, or when another branch becomes the default. So
+    an entry stands while both match, and every other case needs no rule of its own: new,
+    renamed and unarchived repos have no entry and are checked, while deleted, archived and
+    private ones are missing from the index and drop out. None if the org cannot be listed.
+    """
+    index = index_repos(client, reporter, org)
+    if index is None:
+        return None
+    known = old["repos"] if old else {}
+
+    def unchanged(name: str) -> bool:
+        entry = known.get(name)
+        return bool(entry) and all(entry[key] == index[name][key] for key in ("pushed_at", "branch"))
+
+    to_check = {name for name in index if rebuild or not unchanged(name)}
+    found = check_workflows(client, reporter, org, sorted(to_check))
+    repos = {}
+    for name, state in index.items():
+        if name in found:
+            repos[name] = {**state, "uses_actions": found[name]}
+        elif name in known:
+            repos[name] = known[name]
+            if name in to_check:
+                # Its check failed: keep the old answer, but let no push time match it, so
+                # that the next run checks it again.
+                repos[name] = {**known[name], "pushed_at": None}
+    failed = len(to_check) - len(found)
+    if failed:
+        reporter.warn(f"{failed} repos could not be checked — the next run tries again")
+    before = {name for name, entry in known.items() if entry["uses_actions"]}
+    after = {name for name, entry in repos.items() if entry["uses_actions"]}
+    reporter.log(
+        f"  {len(index)} active repos, {len(to_check)} checked, [bold]{len(after)}[/] use GitHub "
+        f"Actions ([dim]{len(after - before)} joined, {len(before - after)} left[/])",
+        "cyan",
+    )
+    return {
+        "schema_version": REPO_CACHE_SCHEMA_VERSION,
+        "org": org,
+        "built_at": now if rebuild else old["built_at"],
+        "refreshed_at": now,
+        # False brings the next update forward instead of leaving the gaps for a day.
+        "complete": not failed,
+        "repos": repos,
+    }
+
+
+def cached_repos(
+    client: GraphQLClient, reporter: Reporter, org: str, path: Path, now: datetime
+) -> tuple[list[str], int] | None:
+    """Return the repos using Actions per the cache, updated when due, and its age in days.
+
+    None when there is no cache to trust, for the caller to fall back: none could be built, or
+    the first build has gaps with no older answers to fill them.
+    """
+    cache = read_repo_cache(reporter, path, org)
+    rebuild = cache is None or now - cache["built_at"] >= REPO_CACHE_REBUILD_AFTER
+    if rebuild or not cache["complete"] or now - cache["refreshed_at"] >= REPO_CACHE_REFRESH_AFTER:
+        with reporter.phase("Repo cache", "full rebuild" if rebuild else "checking what changed"):
+            updated = update_repo_cache(client, reporter, org, cache, now, rebuild)
+        if updated:
+            write_repo_cache(path, updated)
+            if cache is None and not updated["complete"]:
+                return None
+            cache = updated
+        elif cache:
+            reporter.warn("Keeping the repo cache as it was")
+    if cache is None:
+        return None
+    repos = sorted(name for name, entry in cache["repos"].items() if entry["uses_actions"])
+    return (repos, (now - cache["refreshed_at"]).days) if repos else None
+
+
+SNAPSHOT_SCHEMA_VERSION = 1
+
+
+def snapshot_name(org: str, captured: datetime) -> str:
+    """File name of one raw snapshot: the org, then the UTC capture time.
+
+    ISO 8601 with the colons swapped for hyphens — artifact uploads and some filesystems
+    refuse colons — so the names still sort chronologically as plain strings.
+    """
+    return f"{org}-actions-queue-{captured.astimezone(timezone.utc):%Y-%m-%dT%H-%M-%SZ}.json"
+
+
+def write_snapshot(reporter: Reporter, directory: str | Path, captured: datetime, payload: dict) -> Path:
+    """Write one sweep's raw data as JSON, for analysis across many snapshots.
+
+    Compact rather than indented: a scheduled job keeps hundreds of these, and they are
+    read by scripts, not people.
+    """
+    path = Path(directory) / snapshot_name(payload["org"], captured)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, separators=(",", ":")) + "\n")
+    reporter.success(f"Wrote snapshot {display_path(path)} ({len(payload['repos'])} repos)")
+    return path
+
+
+def write_label_csv(reporter: Reporter, path: str, rows: list[dict], totals: dict) -> None:
+    """Write the per-label split as CSV."""
+    with open(path, "w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(LABEL_CSV_HEADER)
+        for row in rows:
+            writer.writerow(
+                [
+                    csv_text(row["label"]),
+                    row["queued_jobs"],
+                    row["running_jobs"],
+                    len(row["repos"]),
+                    "; ".join(row["repos"]),
+                ]
+            )
+        writer.writerow(
+            [
+                "TOTAL",
+                totals["queued_jobs"],
+                totals["running_jobs"],
+                totals["repos_active"],
+                f"labels={len(rows)}",
+            ]
+        )
+    reporter.success(f"Wrote {path} ({len(rows)} rows)")
+
+
+def render_label_table(reporter: Reporter, rows: list[dict], top: int, totals: dict) -> None:
+    """Print the per-label split as a rich table."""
+    table = Table(title="Split by RUNNER label", title_justify="left", title_style="bold")
+    table.add_column("Runner label", style="bold")
+    table.add_column("Queued", justify="right", style="yellow")
+    table.add_column("Running", justify="right", style="green")
+    table.add_column("Repos", justify="right")
+    table.add_column("Heaviest repositories", style="dim")
+    for row in rows[:top]:
+        table.add_row(
+            escape(row["label"]),
+            str(row["queued_jobs"]),
+            str(row["running_jobs"]),
+            str(len(row["repos"])),
+            escape(", ".join(row["repos"])[:50]),
+        )
+    table.add_section()
+    table.add_row(
+        "[bold]TOTAL[/]",
+        f"[bold]{totals['queued_jobs']}[/]",
+        f"[bold]{totals['running_jobs']}[/]",
+        f"[bold]{totals['repos_active']}[/]",
+        f"[dim]{len(rows)} label{'' if len(rows) == 1 else 's'}[/]",
+    )
+    if len(rows) > top:
+        table.caption = f"showing top {top} of {len(rows)} labels — raise --top for more"
+        table.caption_justify = "left"
+    reporter.console.print(table)
+
+
 def render_table(
-    reporter: Reporter, title: str, rows: list[dict], top: int, totals: dict, by_pmc: bool = False
+    reporter: Reporter,
+    title: str,
+    rows: list[dict],
+    top: int,
+    totals: dict,
+    by_pmc: bool = False,
+    by_label: bool = False,
 ) -> None:
     """Print one ordering of the snapshot as a rich table."""
     table = Table(title=title, title_justify="left", title_style="bold")
@@ -1025,20 +1459,23 @@ def render_table(
         # blur, so the grouped table spends the column on the repo count instead. The CSV
         # still carries it, as "mixed" where the repos disagree.
         table.add_column("Repos", justify="right")
-        table.add_column("Repositories", style="dim")
+        table.add_column("Labels (queued/running)" if by_label else "Repositories", style="dim")
     else:
         # The source column says how the row was counted: an exact REST re-count reads
         # differently from a GraphQL sample, so it is worth colouring the two apart.
         table.add_column("Source")
-        table.add_column("Workflows", style="dim")
+        table.add_column("Labels (queued/running)" if by_label else "Workflows", style="dim")
     for row in rows[:top]:
+        # Left whole rather than cut at 50 characters: a dropped label would read as a
+        # label with no jobs.
+        split = escape(labels_cell(row)) if by_label else ""
         if by_pmc:
             table.add_row(
                 row["pmc"],
                 str(row["queued_jobs"]),
                 str(row["running_jobs"]),
                 f"{len(row['repos'])} / {row['repos_total']}",
-                escape(", ".join(row["repos"])[:50]),
+                split or escape(", ".join(row["repos"])[:50]),
             )
             continue
         workflows = ", ".join(sorted(row["workflows"])) or "-"
@@ -1048,7 +1485,7 @@ def render_table(
             str(row["queued_jobs"]),
             str(row["running_jobs"]),
             f"[cyan]{source}[/]" if source == "rest" else f"[dim]{source}[/]",
-            escape(workflows[:50]),
+            split or escape(workflows[:50]),
         )
     # The org-wide total is printed once above the tables, which has scrolled away by the
     # time a long table has been read — so each table closes with it. When the table is
@@ -1095,7 +1532,10 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument("--org", default="apache", help="organisation to sweep (default: apache)")
-    parser.add_argument("--batch-size", type=int, default=20, help="repos per GraphQL query")
+    # GitHub caps the work one query may do, whatever its points cost. At 20 a sweep
+    # had dozens of batches fail with RESOURCE_LIMITS_EXCEEDED, to be split and sent again:
+    # wasted load on top of the rate limits. At 10 the same repos went through first time.
+    parser.add_argument("--batch-size", type=int, default=10, help="repos per GraphQL query")
     # GraphQL's node cost climbs sharply with this: measured over the ~1250 apache repos
     # with workflows, a sweep costs ~250 points at 3, ~2700 at 5 and ~21000 at 10, against
     # a 5000/hour budget. Raising it only buys coverage of quiet repos, and those cost one
@@ -1111,6 +1551,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="group rows by PMC: the repo name's prefix before the first hyphen",
     )
+    parser.add_argument(
+        "--by-label",
+        action="store_true",
+        help="also split jobs by the runner labels they request (ubuntu-latest, ubuntu-slim, ...); "
+        "re-counts every repo with jobs over REST",
+    )
     parser.add_argument("--include-archived", action="store_true", help="include archived repos")
     parser.add_argument(
         "--repos-file",
@@ -1122,8 +1568,20 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="ignore the stored repo list, discover afresh, and rewrite it",
     )
+    parser.add_argument(
+        "--repo-cache",
+        metavar="PATH",
+        help="keep the repo list in this file instead of reading the stored one: built on first "
+        "use, then updated daily by checking only the repos that changed",
+    )
     parser.add_argument("--csv", metavar="PATH", help="write both orderings as CSV next to PATH")
     parser.add_argument("--json", action="store_true", help="print JSON instead of tables")
+    parser.add_argument(
+        "--snapshot-dir",
+        metavar="DIR",
+        help="also write the raw sweep — every repo, idle ones included — as "
+        "DIR/<org>-actions-queue-<UTC time>.json, for analysis across runs",
+    )
     parser.add_argument(
         "--github-token",
         help="GitHub token (default: GH_TOKEN / GITHUB_TOKEN, then `gh auth token`)",
@@ -1161,11 +1619,19 @@ def parse_args() -> argparse.Namespace:
             "--delete-cached-projects contradicts --include-archived: the stored list holds "
             "no archived repos, and the default sweep reads it as if none exist"
         )
+    for flag in ("repos_file", "include_archived", "delete_cached_projects", "save_repos"):
+        if args.repo_cache and getattr(args, flag):
+            parser.error(f"--repo-cache contradicts --{flag.replace('_', '-')}")
+    if args.by_label and args.no_rest_fallback:
+        parser.error("--by-label contradicts --no-rest-fallback: only REST reports runner labels")
     return args
 
 
 def main() -> int:
     args = parse_args()
+    # The snapshot's moment is when the sweep started: it takes minutes, and the busy
+    # repos are counted in its first batches.
+    captured = datetime.now(timezone.utc)
     # rich drops colour on NO_COLOR by itself, but not the bars — and a bar redrawing in
     # monochrome is exactly what someone setting NO_COLOR is trying to avoid.
     plain = args.no_color or bool(os.environ.get("NO_COLOR"))
@@ -1183,11 +1649,22 @@ def main() -> int:
         "cyan",
     )
 
-    stored = None if args.repos_file else stored_repos_file(reporter, args)
-    if args.repos_file or stored:
+    cached = None
+    if args.repo_cache:
+        cached = cached_repos(client, reporter, args.org, Path(args.repo_cache), captured)
+        if not cached:
+            reporter.warn("No usable repo cache — falling back to the stored list or discovery")
+    stored = None if args.repos_file or cached else stored_repos_file(reporter, args)
+    list_source, age = "discovery", None
+    if cached:
+        list_source = "cache"
+        repos, age = cached
+        reporter.log(f"Loaded [bold]{len(repos)}[/] repos from the repo cache", "cyan")
+    elif args.repos_file or stored:
         source = args.repos_file or stored
+        list_source = display_path(source)
         repos = read_repos_file(source)
-        reporter.log(f"Loaded [bold]{len(repos)}[/] repos from {escape(display_path(source))}", "cyan")
+        reporter.log(f"Loaded [bold]{len(repos)}[/] repos from {escape(list_source)}", "cyan")
         age = repos_file_age_days(Path(source))
         if age is not None and age > STALE_AFTER_DAYS:
             reporter.warn(
@@ -1232,20 +1709,14 @@ def main() -> int:
                         break
                     tracker.advance(detail=reporter.points_markup())
 
-    # The GraphQL pass covered a repo exhaustively only if *both* of its sampling limits
-    # held: no more open PRs than --prs, and no commit carrying more check suites than
-    # --suites. Checking only the first is not enough — a repo with a single open PR can
-    # still have a dozen suites on its head commit, and reading five of them under-counts
-    # it badly. Everything else is re-counted over REST, which is exact per repo.
     incomplete = [
-        row
-        for row in results
-        if row.get("open_prs", 0) > args.prs or row.get("max_suites_on_a_commit", 0) > args.suites
+        row for row in results if needs_recount(row, args.prs, args.suites, args.by_label)
     ]
     if incomplete and not args.no_rest_fallback:
         subtitle = (
             f"{len(incomplete)} repos with more than {args.prs} open PRs or more than "
             f"{args.suites} check suites on a commit"
+            + (", or with jobs to split by label" if args.by_label else "")
         )
         with reporter.phase("REST re-count", subtitle):
             exact_by_repo = {}
@@ -1268,6 +1739,13 @@ def main() -> int:
         # Says why the planned REST phase never appeared: the sample covered everything.
         reporter.log("  No REST re-count needed — the GraphQL sample covered every repo", "green")
 
+    if args.by_label:
+        results = [with_labels(row) for row in results]
+    else:
+        # Only the re-counted rows carry a split, so without the flag it would be partial.
+        for row in results:
+            row.pop("labels", None)
+
     active = [row for row in results if row["queued_jobs"] or row["running_jobs"]]
     grouped = group_by_pmc(active, repos)
     if args.by_pmc:
@@ -1278,6 +1756,7 @@ def main() -> int:
         rows = active
     by_running = sorted(rows, key=lambda row: (-row["running_jobs"], -row["queued_jobs"], row[key]))
     by_queued = sorted(rows, key=lambda row: (-row["queued_jobs"], -row["running_jobs"], row[key]))
+    by_label = group_by_label(active) if args.by_label else []
     totals = {
         "org": args.org,
         "repos_with_actions": len(results),
@@ -1288,9 +1767,43 @@ def main() -> int:
         "truncated": truncated,
     }
 
+    if args.snapshot_dir:
+        write_snapshot(
+            reporter,
+            args.snapshot_dir,
+            captured,
+            {
+                "schema_version": SNAPSHOT_SCHEMA_VERSION,
+                "captured_at": captured.isoformat(timespec="seconds"),
+                "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "org": args.org,
+                "parameters": {
+                    "prs": args.prs,
+                    "suites": args.suites,
+                    "batch_size": args.batch_size,
+                    "workers": args.workers,
+                    "by_label": args.by_label,
+                    "rest_fallback": not args.no_rest_fallback,
+                    "include_archived": args.include_archived,
+                },
+                # Which repos the sweep was asked about, so a later reader can spot a
+                # stale stored list instead of reading its gaps as idle repos.
+                "repo_list": {"source": list_source, "repos": len(repos), "age_days": age},
+                "totals": totals,
+                # repos_skipped, batch_splits, repos_recounted: how complete this run was.
+                "counters": dict(reporter.counters),
+                "graphql_points_spent": client.points_spent,
+                "repos": sorted(results, key=lambda row: row["repo"]),
+                **({"by_label": by_label} if args.by_label else {}),
+            },
+        )
+
     if args.json:
         reporter.summary(client)
-        print(json.dumps({"totals": totals, "by_running": by_running, "by_queued": by_queued}, indent=2))
+        payload = {"totals": totals, "by_running": by_running, "by_queued": by_queued}
+        if args.by_label:
+            payload["by_label"] = by_label
+        print(json.dumps(payload, indent=2))
         return 0
 
     reporter.summary(client)
@@ -1303,12 +1816,20 @@ def main() -> int:
     )
     if truncated:
         console.print("[bold yellow]Counts are partial: the run stopped on the points budget.[/]")
-    render_table(reporter, "Sorted by RUNNING jobs", by_running, args.top, totals, args.by_pmc)
-    render_table(reporter, "Sorted by QUEUED jobs", by_queued, args.top, totals, args.by_pmc)
+    render_table(reporter, "Sorted by RUNNING jobs", by_running, args.top, totals, args.by_pmc, args.by_label)
+    render_table(reporter, "Sorted by QUEUED jobs", by_queued, args.top, totals, args.by_pmc, args.by_label)
+    if args.by_label:
+        render_label_table(reporter, by_label, args.top, totals)
 
     if args.csv:
-        write_csv(reporter, csv_path(args.csv, "by-running"), by_running, totals, args.by_pmc)
-        write_csv(reporter, csv_path(args.csv, "by-queued"), by_queued, totals, args.by_pmc)
+        write_csv(
+            reporter, csv_path(args.csv, "by-running"), by_running, totals, args.by_pmc, args.by_label
+        )
+        write_csv(
+            reporter, csv_path(args.csv, "by-queued"), by_queued, totals, args.by_pmc, args.by_label
+        )
+        if args.by_label:
+            write_label_csv(reporter, csv_path(args.csv, "by-label"), by_label, totals)
     return 0
 
 

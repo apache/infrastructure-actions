@@ -56,9 +56,6 @@ ana06/get-changed-files:
   25f79e676e7ea1868813e21465014798211fad8c:
     tag: v2.3.0
 anchore/sbom-action:
-  3ad7283483fc7af8ff2b4ea19663c2d5ca935e26:
-    tag: v0.24.2
-    expires_at: 2026-12-27
   66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c:
     tag: v0.24.3
     expires_at: 2027-02-19
@@ -74,13 +71,11 @@ arduino/setup-protoc:
   '*':
     keep: true
 astral-sh/setup-uv:
-  # transitive: helm/chart-testing-action v2.8.0 (6ec842c0) pins this ref, so
-  # the canary has been red since v7.0.0 expired on 2026-06-27. Upstream main
-  # already moved to v10.1.0 (helm/chart-testing-action#223) but has cut no
-  # release yet (helm/chart-testing-action#220). Drop once a release lands.
+  # transitive: helm/chart-testing-action v2.9.0 (72027085) pins this ref.
+  # Let it expire once no approved chart-testing-action version needs it.
   c18668ad3cf93ea998bef934396af7bb5c839dc7:
     tag: v10.2.0
-    expires_at: 2027-01-03
+    expires_at: 2027-03-24
   1c37ad07a6a961277cf70c0d37d6f313000f5884:
     tag: v10.3.0
     expires_at: 2027-01-16
@@ -96,8 +91,20 @@ astral-sh/setup-uv:
   36300bab3f61b84e19f32b6bd26b7897f3c7e951:
     tag: v10.4.2
 awalsh128/cache-apt-pkgs-action:
-  '*':
-    keep: true
+  5902b33ae29014e6ca012c5d8025d4346556bd40:
+    tag: v1.4.3
+    expires_at: 2027-03-26
+  553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9:
+    tag: v1.6.3
+    expires_at: 2027-03-26
+  9b0ebd2696a96af6cadc7d8863f1facc97353a82:
+    tag: v2.0.4
+    expires_at: 2027-03-26
+  e2386ded6683564b40299d8b8e2ecd74275cd899:
+    tag: v2.1.0
+    expires_at: 2027-03-26
+  c94039ec936d18cf227a4c6ed35305ea979dd87d:
+    tag: v2.1.1
 aws-actions/configure-aws-credentials:
   e1253824e5c10ff9df46874f81ed3ec929e19cfd:
     tag: v6.3.0
@@ -107,6 +114,9 @@ aws-actions/configure-aws-credentials:
     expires_at: 2027-02-25
   dc15517bef6b1d2dbba9c6871a971c61ecfbc08e:
     tag: v6.3.2
+    expires_at: 2027-03-11
+  789683517d297d8e6dae7a179e3ab5483a61a739:
+    tag: v6.3.3
 azure/login:
   532459ea530d8321f2fb9bb10d1e0bcf23869a43:
     keep: true
@@ -116,6 +126,9 @@ azure/login:
     expires_at: 2027-01-16
   a641126d1b8aa4d1fa005f4f92df94a3a4c4c906:
     tag: v3.1.0
+    expires_at: 2027-03-15
+  dd104cccd42cbd608de2c6d3d0c5822097a29b4e:
+    tag: v3.1.1
 azure/setup-helm:
   9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310:
     tag: v5.0.1
@@ -123,9 +136,6 @@ azure/setup-helm:
   2f5e7bc67f1f9972ab16657bb795f36d8f04de0e:
     tag: v5.1.0
 azure/setup-kubectl:
-  829323503d1be3d00ca8346e5391ca0b07a9ab0d:
-    tag: v5.1.0
-    expires_at: 2026-12-31
   bda439f5f36b99b262ebdcd3613869bddb064c8e:
     tag: v5.2.0
 bazel-contrib/setup-bazel:
@@ -173,10 +183,23 @@ burnett01/rsync-deployments:
     expires_at: 2027-02-01
   b8733f9f81fe2d9c29b756e57cd373429be7bae2:
     tag: 9.0.4
+    expires_at: 2027-03-22
+  eea155aea7bed53cd41c724362db5d4bb0020653:
+    tag: 10.0.0
+    expires_at: 2027-03-24
+  0092e70aaa4a2f39801464666f5d1133537d530a:
+    tag: 10.0.1
 burrunan/gradle-cache-action:
   '*':
     keep: true
 carabiner-dev/actions/ampel/verify:
+  # transitive: sbt/setup-sbt v1.5.11 through v1.6.1 pin this ref; it pulls
+  # in install/ampel @ d6d91c5c -> download-and-verify @ 2fec8bd8 ->
+  # ampel-bootstrap @ 16009dca. Re-added after expiry (first approved in
+  # #1365); expiry tracks the setup-sbt entries that still need it.
+  32587e82f960d49b36101e8c45d1956e511965d3:
+    tag: v1.2.9
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -186,6 +209,10 @@ carabiner-dev/actions/ampel/verify:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/ampel:
+  # transitive via ampel/verify v1.2.9 (32587e82), see above.
+  d6d91c5c88723021a8798392cb9780c89ff6fdad:
+    tag: v1.2.7
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -195,6 +222,9 @@ carabiner-dev/actions/install/ampel:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/ampel-bootstrap:
+  # transitive via ampel/verify v1.2.9 (32587e82), see above.
+  16009dca48ac369882d4333f1d15d7cd3a4ded31:
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -213,6 +243,9 @@ carabiner-dev/actions/install/bnd:
   2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee:
     tag: v1.3.2
 carabiner-dev/actions/install/download-and-verify:
+  # transitive via ampel/verify v1.2.9 (32587e82), see above.
+  2fec8bd8e1dcfdea26080648070b4827f1fa0584:
+    expires_at: 2027-03-11
   d41fe10fe88deaf493ce026007da73738b9f570c:
     tag: v1.3.0
     expires_at: 2027-01-25
@@ -240,9 +273,6 @@ codelytv/pr-size-labeler:
   '*':
     keep: true
 CodSpeedHQ/action:
-  373d6868929f444bc08d901fd0eb0ad52a8875ea:
-    tag: v5.2.1
-    expires_at: 2026-12-27
   c4fd08a3a159bd0cc208da1e0edf32b8c47d75e5:
     tag: v5.4.0
     expires_at: 2027-01-03
@@ -266,6 +296,12 @@ CodSpeedHQ/action:
     expires_at: 2027-02-25
   ca909ca8b60401c041f627a1d9117aa90dce9524:
     tag: v5.8.1
+    expires_at: 2027-03-12
+  3035313c2eadbc2a714709ef24bffd2f82b9c469:
+    tag: v5.8.2
+    expires_at: 2027-03-13
+  01e9a8a1ba73bc29137fe35fcee980e6c565fe16:
+    tag: v5.8.3
 commit-check/commit-check-action:
   fd3d923eab0876650f261d2a75572e8161a9a58e:
     tag: v2.16.0
@@ -308,6 +344,15 @@ commit-check/commit-check-action:
     expires_at: 2027-03-08
   e2c84788bce53cc2a2cc758ef23f023c8b4a3ba4:
     tag: v2.27.0
+    expires_at: 2027-03-11
+  15adc23891163b25e861e05966fdbe20366a3067:
+    tag: v2.28.0
+    expires_at: 2027-03-22
+  2c190c631800653d55e967dda627548b10047962:
+    tag: v2.28.2
+    expires_at: 2027-03-25
+  28ec17a92f6f25f8cbfccfb58ddf4ae21ac4dd0a:
+    tag: v2.29.0
 conda-incubator/setup-miniconda:
   '*':
     keep: true
@@ -326,9 +371,6 @@ coursier/cache-action:
 coursier/setup-action:
   '*':
     keep: true
-  3174df5c784a0c8724f06b7924b849551c40c39e:
-    tag: v3.0.3
-    expires_at: 2026-12-27
   648df969f41ef15fda2baba8b37f9fa3d16390a3:
     tag: v3.0.4
     expires_at: 2027-01-28
@@ -357,6 +399,9 @@ dart-lang/setup-dart:
     expires_at: 2027-02-06
   2286a0c042b44434fe26d292bbce8d34f7ec662b:
     tag: v1.8.2
+    expires_at: 2027-03-12
+  cee4e449d4fea02e63936d7de06aebedcd436e91:
+    tag: v1.9.0
 DavidAnson/markdownlint-cli2-action:
   21c1be1b93ad9ed58fa840aacc3f279cde2a72ff:
     tag: v24.2.0
@@ -378,15 +423,18 @@ dawidd6/action-send-mail:
     expires_at: 2027-01-25
   27bf7a883db6de205849f760badd38a1a3ce0dd0:
     tag: v24
+    expires_at: 2027-03-22
+  23dcd4cda5c371c0d0ce1dc09d65d627bf91018d:
+    tag: v25
 dependabot/fetch-metadata:
   25dd0e34f4fe68f24cc83900b1fe3fe149efef98:
     tag: v3.1.0
 DigitalPebble/aspen:
-  33136befd440058415d657702454a1c3b5d725bb:
-    tag: v1.4.1
-    expires_at: 2027-01-01
   97802426c1d7d84f673d25ad63fc8af912b44c2a:
     tag: v1.5.0
+    expires_at: 2027-03-11
+  e5a2a8d9ce9c22dbb615a2056048733b782a96c8:
+    tag: v1.6.0
 dlang-community/setup-dlang:
   '*':
     keep: true
@@ -426,14 +474,14 @@ dorny/paths-filter:
   ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d:
     tag: v4.0.3
 dorny/test-reporter:
-  a43b3a5f7366b97d083190328d2c652e1a8b6aa2:
-    tag: v3.0.0
-    expires_at: 2026-12-27
   d1b5dff021aa968b288b02285a8bf47471c5928a:
     tag: v3.2.0
     expires_at: 2027-02-28
   cfe4f467e06cc05e761e95598cef167f4cdde525:
     tag: v3.3.1
+    expires_at: 2027-03-22
+  14de1c42f731ff496d1e7aab59552145f4d84f13:
+    tag: v3.3.3
 dtolnay/rust-toolchain:
   # Deliberately carries no `tag:` annotation. Upstream publishes `stable` as a
   # rolling branch that is force-pushed on each toolchain release, so a SHA
@@ -443,9 +491,6 @@ dtolnay/rust-toolchain:
   # to whatever `stable` points at now is a version bump and needs its own
   # review rather than being smuggled in as a CI fix.
   4cda84d5c5c54efe2404f9d843567869ab1699d4:
-    keep: true
-easimon/maximize-build-space:
-  '*':
     keep: true
 editorconfig-checker/action-editorconfig-checker:
   51f63319f592f97930c73d9c46184d20bd206393:
@@ -474,6 +519,9 @@ eps1lon/actions-label-merge-conflict:
 erisu/apache-rat-action:
   30c94d10ed21e6f6fd5590dc5c158f58cae7a0dd:
     tag: v3.0.0
+    expires_at: 2027-03-22
+  790ce60a5293b1a1529e30b642bc223a9f5de273:
+    tag: v3.0.1
 erisu/license-checker-action:
   04511f4c052b5773f11e1c65b42cda88235c62ae:
     tag: v2.1.0
@@ -481,17 +529,26 @@ erlef/setup-beam:
   54075bcc5e249e4758d363f27d099f55d843f124:
     tag: v1.24.1
 geekyeggo/delete-artifact:
-  '*':
-    keep: true
+  f275313e70c08f6120db482d7a6b98377786765b:
+    tag: v5.1.0
+    expires_at: 2027-03-30
+  176a747ab7e287e3ff4787bf8a148716375ca118:
+    tag: v6.0.0
 golangci/*:
   '*':
     keep: true
 golangci/golangci-lint-action:
   ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a:
     tag: v9.3.0
+    expires_at: 2027-03-13
+  7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6:
+    tag: v10.0.0
 google-github-actions/auth:
   7c6bc770dae815cd3e89ee6cdf493a5fab2cc093:
     tag: v3.0.0
+    expires_at: 2027-03-13
+  9f7340860df7cdfaba9f643d21e26ff0024a5e77:
+    tag: v3.1.0
 google-github-actions/setup-gcloud:
   aa5489c8933f4cc7a4f7d45035b3b1440c9c10db:
     tag: v3.0.1
@@ -515,9 +572,6 @@ gr2m/twitter-together:
   '*':
     keep: true
 graalvm/setup-graalvm:
-  0426e2e191540e8514dff98dc52a5f5146a2a276:
-    tag: v1.6.6
-    expires_at: 2026-12-27
   27b360dbb857524eaf0b4c4cef364d38e5b4f173:
     tag: v1.6.7
     expires_at: 2027-01-20
@@ -533,9 +587,6 @@ graalvm/setup-graalvm:
   aa9f8f0403ea5923f3136e7d965d41f98c28ac37:
     tag: v1.6.11
 gradle/actions/dependency-submission:
-  9c971963bec38e04b3d30dcc455b5382be2fdbfb:
-    tag: v6.3.0
-    expires_at: 2026-12-26
   3f5f9adaf7d9fecd50b5935e54106014257a94e6:
     tag: v6.4.0
     expires_at: 2027-01-21
@@ -550,9 +601,6 @@ gradle/actions/setup-gradle:
     # Projects have deliberately chosen to not use v6 of the setup-gradle action due to licensing model changes.
     # See https://github.com/apache/infrastructure-actions/pull/953
     keep: true
-  9c971963bec38e04b3d30dcc455b5382be2fdbfb:
-    tag: v6.3.0
-    expires_at: 2026-12-26
   3f5f9adaf7d9fecd50b5935e54106014257a94e6:
     tag: v6.4.0
     expires_at: 2027-01-21
@@ -562,9 +610,6 @@ gradle/actions/setup-gradle:
   e8fca55a592a1b6a1217db26eec54c8faaf5aceb:
     tag: v6.5.0
 gradle/actions/wrapper-validation:
-  9c971963bec38e04b3d30dcc455b5382be2fdbfb:
-    tag: v6.3.0
-    expires_at: 2026-12-27
   3f5f9adaf7d9fecd50b5935e54106014257a94e6:
     tag: v6.4.0
     expires_at: 2027-01-21
@@ -574,9 +619,6 @@ gradle/actions/wrapper-validation:
   e8fca55a592a1b6a1217db26eec54c8faaf5aceb:
     tag: v6.5.0
 gradle/develocity-actions/maven-publish-build-scan:
-  4b276bd81fb55e2fcbae724c48699de57e2156eb:
-    tag: v2.3
-    expires_at: 2026-12-29
   f852d93dada312948b1ba533226c28e05d756866:
     tag: v2.4
     expires_at: 2027-01-12
@@ -607,9 +649,6 @@ gradle/develocity-actions/setup-docker:
   884a7500a663acea401aa4a324b2b6aa361209fa:
     tag: v2.8
 gradle/develocity-actions/setup-maven:
-  4b276bd81fb55e2fcbae724c48699de57e2156eb:
-    tag: v2.3
-    expires_at: 2026-12-29
   f852d93dada312948b1ba533226c28e05d756866:
     tag: v2.4
     expires_at: 2027-01-12
@@ -664,23 +703,14 @@ helm/chart-releaser-action:
   92c6b97fa9f664492a2592e0d1d80bc6bf378957:
     tag: v1.9.0
 helm/chart-testing-action:
-  6ec842c01de15ebb84c8627d2744a0c2f2755c9f:
-    tag: v2.8.0
-    expires_at: 2027-01-03
   720270857a28afd41e2426521a7801db09e9b510:
     tag: v2.9.0
 helm/kind-action:
-  06c1ae10762d3b9c1644e7fe69596ae519e015a2:
-    tag: v1.15.0
-    expires_at: 2026-12-29
   1544676c07bb3570fcb70166beaa07c4528fd4aa:
     tag: v1.15.1
     expires_at: 2027-01-28
   ea822c7bf1874f08e5a491df991c228edffc3376:
     tag: v1.15.2
-houseabsolute/actions-rust-cross:
-  '*':
-    keep: true
 ilammy/msvc-dev-cmd:
   '*':
     keep: true
@@ -694,9 +724,6 @@ italia/publiccode-parser-action:
   f370d239aa3ec57b819909b467ff77679b6dc721:
     tag: v1.7.0
 j178/prek-action:
-  4e14d07f9231acabce116ccfca13b13dd9755ece:
-    tag: v3.0.0
-    expires_at: 2026-12-29
   1382ad72dea72f9d53832f2bcb65b3e87a947204:
     tag: v3.0.1
     expires_at: 2027-01-11
@@ -711,6 +738,9 @@ j178/prek-action:
     expires_at: 2027-02-22
   ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2:
     tag: v3.1.2
+    expires_at: 2027-03-15
+  a823005f58e444f53aa44082571ac2cc45c38a87:
+    tag: v3.1.3
 JamesIves/github-pages-deploy-action:
   fa24774553152dd7873cd16ebd8d959b010c5445:
     tag: v4.9.0
@@ -720,15 +750,6 @@ jasonetco/create-an-issue:
 jdx/mise-action:
   5228313ee0372e111a38da051671ca30fc5a96db:
     keep: true
-  c2a87611a18de5b3828c5652fe268e992400cb5c:
-    tag: v4.3.0
-    expires_at: 2026-12-27
-  7a4e45a543138629540c9a1616d08632b893e492:
-    tag: v5.0.1
-    expires_at: 2026-12-27
-  94c60b39bc2d90ab2f9bab27f38d3cc4812c1834:
-    tag: v5.1.0
-    expires_at: 2026-12-29
   2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca:
     tag: v5.1.1
     expires_at: 2027-01-09
@@ -779,10 +800,19 @@ jdx/mise-action:
     expires_at: 2027-03-08
   ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd:
     tag: v5.6.1
+    expires_at: 2027-03-11
+  409a78585f16b1cb5a75497118d8054c35839b01:
+    tag: v5.6.2
+    expires_at: 2027-03-22
+  a5ec3d509d64a7ab52a24d42140b1d69468bb72d:
+    tag: v5.7.1
+    expires_at: 2027-03-23
+  52c224d3fd1306f28093070a2459b5ad26d3fcf7:
+    tag: v5.8.0
+    expires_at: 2027-03-25
+  186c1e6956aee58542de6e7351b962c1cfdb5f59:
+    tag: v5.9.0
 JetBrains/qodana-action:
-  10be11607eb323a180e2b76b26c9c5cdceac3e77:
-    tag: v2026.2.1
-    expires_at: 2026-12-27
   3e8d76ff0e0241618abd808682f426afe84bab3f:
     tag: v2026.2.2
     expires_at: 2027-02-11
@@ -794,6 +824,9 @@ JetBrains/qodana-action:
     expires_at: 2027-02-25
   ebc36052f1e11cb3d0c02c2de950d70d538d9e30:
     tag: v2026.3.2
+    expires_at: 2027-03-12
+  190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623:
+    tag: v2026.3.4
 jidicula/clang-format-action:
   '*':
     keep: true
@@ -866,9 +899,6 @@ lhotari/sandboxed-trivy-action:
   f01374b6cc3bf7264ab238293e94f6db7ada6dd0:
     tag: v1.0.2
 loadingalias/cargo-rail-action:
-  4a8df181e4f340a164190cf092c9f9239b20edab:
-    tag: v10.0.1
-    expires_at: 2026-12-27
   409962f05d90a78aae995ef6b1c8466010c0a460:
     tag: v10.1.1
     expires_at: 2027-01-03
@@ -886,9 +916,6 @@ lycheeverse/lychee-action:
 manusa/actions-setup-minikube:
   '*':
     keep: true
-  b65276017fdec6f1e6498129fb740e34e260dc55:
-    tag: v2.18.0
-    expires_at: 2026-12-20
   001b9f30165b2a875b835ec5183ced75b94bc269:
     tag: v2.19.0
 matlab-actions/run-tests:
@@ -900,15 +927,21 @@ matlab-actions/run-tests:
     expires_at: 2027-03-08
   b6a4715302cdd59e8556d9f84ef101edca696f13:
     tag: v3.5.0
+    expires_at: 2027-03-11
+  8ab5568e6cc4a7b38dfedb9b9cbbcbeeb75889d0:
+    tag: v3.5.1
 matlab-actions/setup-matlab:
   f9e43010f1ae678f7cfa0542fe2a4f60f7d1ad8d:
     tag: v3.1.0
     expires_at: 2027-02-26
   561cd5a9cb2e0fad85552fa38f63101ac36c8e17:
     tag: v3.2.0
+    expires_at: 2027-03-11
+  31e8a613854930ab264642ff7484d4461689f95c:
+    tag: v3.2.1
 maxim-lobanov/setup-xcode:
-  '*':
-    keep: true
+  ed7a3b1fda3918c0306d1b724322adc0b8cc0a90:
+    tag: v1.7.0
 medyagh/setup-minikube:
   '*':
     keep: true
@@ -940,8 +973,8 @@ nwtgck/actions-netlify:
   d22a32a27c918fe470bbc562e984f80ec48c2668:
     tag: v4.0.0
 ocaml/setup-ocaml:
-  '*':
-    keep: true
+  ff66428f72b64472e749b22e0ad4dded4b2ddca6:
+    tag: v3.9.1
 olafurpg/setup-scala:
   '*':
     keep: true
@@ -949,14 +982,32 @@ opentofu/setup-opentofu:
   a1320f892987e89d278cc92dc5adc984fb93aca4:
     tag: v2.0.2
 oracle-actions/setup-java:
-  '*':
-    keep: true
+  fff43251af9936a0e6a4d5d0946e14f1680e9b6b:
+    tag: v1.5.0
 orhun/git-cliff-action:
   a9a95522b26fe6403f7bb24031f21fb573d0f5ff:
     tag: v4.9.1
 ossf/scorecard-action:
-  '*':
-    keep: true
+  08b4669551908b1024bb425080c797723083c031:
+    tag: v2.2.0
+    expires_at: 2027-03-30
+  0864cf19026789058feabb7e87baa5f140aac736:
+    tag: v2.3.1
+    expires_at: 2027-03-30
+  f49aabe0b5af0936a0987cfb85d86b75731b0186:
+    tag: v2.4.1
+    expires_at: 2027-03-30
+  05b42c624433fc40578a4040d5cf5e36ddca8cde:
+    tag: v2.4.2
+    expires_at: 2027-03-30
+  2d1146689b8cda280b9bc96326124645441f03bc:
+    tag: v2.4.4
+    expires_at: 2027-03-30
+  fa7117db83c52d787ae5a89f350999701505d78e:
+    tag: v2.5.0
+    expires_at: 2027-03-30
+  23f22cd43608bae7a1f1fa2603d7314dee9538a5:
+    tag: v2.6.0
 peaceiris/actions-gh-pages:
   '*':
     keep: true
@@ -969,6 +1020,9 @@ peaceiris/actions-mdbook:
 peter-evans/create-or-update-comment:
   e8674b075228eee787fea43ef493e45ece1004c9:
     tag: v5.0.0
+    expires_at: 2027-03-24
+  e9ce7558a3004160b6faead2e02f5b034f67f4ce:
+    tag: v5.0.2
 peter-evans/create-pull-request:
   '*':
     keep: true
@@ -997,9 +1051,6 @@ PyO3/maturin-action:
   '*':
     keep: true
 pypa/cibuildwheel:
-  e090b81e30c4d855ea63bf4b6e59204c09a101ae:
-    tag: v4.2.1
-    expires_at: 2026-12-29
   adba99c781d3746d38b3a09b1cf797965bcb7fe6:
     tag: v4.3.0
     expires_at: 2027-01-03
@@ -1026,18 +1077,12 @@ pypa/gh-action-pypi-publish:
     expires_at: 2027-01-14
   7245906fb61fa33a13554f9d5fb856fe61758086:
     tag: v1.14.3
-pyTooling/Actions:
-  '*':
-    keep: true
-pytooling/actions:
-  '*':
-    keep: true
 pytooling/actions/with-post-step:
-  '*':
-    keep: true
-quarto-dev/quarto-actions:
-  '*':
-    keep: true
+  42e17fae05f224e5ac3d79d021a4e3577878efe5:
+    tag: v4.2.2
+    expires_at: 2027-03-25
+  3ccec281280198fe828106a184c4bc08600c2e10:
+    tag: v9.6.0
 quarto-dev/quarto-actions/*:
   '*':
     keep: true
@@ -1047,9 +1092,6 @@ r-lib/actions/*:
 reactivecircus/android-emulator-runner:
   a421e43855164a8197daf9d8d40fe71c6996bb0d:
     tag: v2.38.0
-readthedocs/actions:
-  '*':
-    keep: true
 readthedocs/actions/preview:
   '*':
     keep: true
@@ -1075,9 +1117,6 @@ rubygems/release-gem:
   2654a0fe0dc39725c07fe84d7fe863a084f2424e:
     tag: v1.5.0
 runs-on/action:
-  efac073ea2507ec18797de3a81704201ade11d9d:
-    tag: v2.3.1
-    expires_at: 2026-12-27
   17b59092eb37ebfdbb034460892887c09100eaa3:
     tag: v2.5.0
     expires_at: 2027-01-21
@@ -1099,9 +1138,6 @@ rustsec/*:
   '*':
     keep: true
 sbt/setup-sbt:
-  ce95da69b39609ea153bad087708da5f37366897:
-    tag: v1.5.10
-    expires_at: 2026-12-18
   6158cb0903b8ceeae04f830055f3155e1b6a5ad7:
     tag: v1.5.11
     expires_at: 2027-01-09
@@ -1122,15 +1158,17 @@ sbt/setup-sbt:
     expires_at: 2027-03-08
   95665340d6dfc3a033181b5434050fc8f64a0fa3:
     tag: v1.6.0
+    expires_at: 2027-03-11
+  9491e4c02f17d1c7117b88ca1d882a6eb61c1895:
+    tag: v1.6.1
 scalacenter/sbt-dependency-submission:
   d84eef4c09e633bcf5f113bcad7fd5e9af1baee9:
     tag: v3.2.3
 scottbrenner/puppet-lint-action:
-  '*':
-    keep: true
-securego/gosec:
-  '*':
-    keep: true
+  # No version tag points to this commit.
+  e1d7a6f12f5fa61ad1ee7254d25c91e759297d0a:
+    expires_at: 2027-03-25
+  66e497c1e52d69543f988cdbb0d3d83b2ce8d5d4: {}
 shivammathur/setup-php:
   '*':
     keep: true
@@ -1138,12 +1176,11 @@ shogo82148/actions-setup-perl:
   '*':
     keep: true
 sigstore/cosign-installer:
-  faadad0cce49287aee09b3a48701e75088a2c6ad:
-    expires_at: 2026-12-31
-    tag: v4.0.0
+  # transitive: helm/chart-testing-action v2.9.0 (72027085) pins v4.1.2
+  # (6f9f1778). Let it expire once no approved chart-testing-action needs it.
   6f9f17788090df1f26f669e9d70d6ae9567deba6:
     tag: v4.1.2
-    expires_at: 2027-01-30
+    expires_at: 2027-03-24
   756fe2d284c7292c4e9b62c8a28f1e5629c59532:
     tag: v4.1.3
     expires_at: 2027-02-19
@@ -1155,10 +1192,6 @@ slackapi/slack-github-action:
     expires_at: 2027-02-14
   0bc3581177d9a0f8d555e07689384b376528e8fa:
     tag: v4.1.0
-slsa-framework/actions:
-  dea965cdca5e0cb422bf7b2653c9d15f678ad01c:
-    expires_at: 2026-12-31
-    tag: v0.1.0
 snok/install-poetry:
   a783c322200f0519c7926aa6faa857c4e23e9263:
     tag: v1
@@ -1166,9 +1199,6 @@ softprops/action-gh-release:
   '*':
     keep: true
 SonarSource/sonarqube-scan-action:
-  ba9859eae8dd6bd29e412f25ddbbef3d032000f4:
-    tag: v8.2.2
-    expires_at: 2026-12-27
   d209202bc7d53ff1cc128f7f907dac145c9d6ae9:
     tag: v8.3.0
     expires_at: 2027-01-21
@@ -1183,10 +1213,10 @@ SonarSource/sonarqube-scan-action:
     expires_at: 2027-02-19
   70bad232163b09d998ea0707ee80c0ec80798c16:
     tag: v8.5.1
+    expires_at: 2027-03-11
+  df8fcbf68e4d0aa897a60b23717c13dec6bfe079:
+    tag: v9.0.0
 SonarSource/sonarqube-scan-action/install-build-wrapper:
-  ba9859eae8dd6bd29e412f25ddbbef3d032000f4:
-    tag: v8.2.2
-    expires_at: 2026-12-27
   d209202bc7d53ff1cc128f7f907dac145c9d6ae9:
     tag: v8.3.0
     expires_at: 2027-01-21
@@ -1201,6 +1231,9 @@ SonarSource/sonarqube-scan-action/install-build-wrapper:
     expires_at: 2027-02-19
   70bad232163b09d998ea0707ee80c0ec80798c16:
     tag: v8.5.1
+    expires_at: 2027-03-11
+  df8fcbf68e4d0aa897a60b23717c13dec6bfe079:
+    tag: v9.0.0
 stCarolas/setup-maven:
   '*':
     keep: true
@@ -1220,27 +1253,26 @@ tcort/github-action-markdown-link-check:
   e047c5b37f24ab722bbef1a27b6fab7f96bc4068:
     tag: v1.1.3
 terraform-linters/setup-tflint:
-  1cf010d3c7aef302051ccdb68c14c5dc2efa34ef:
-    tag: v6.3.1
-    expires_at: 2026-12-27
   6ffdbaa3be476b3431f7275c26966ef32ff60337:
     tag: v6.3.2
 test-summary/action:
   '*':
     keep: true
 testlens-app/setup-testlens:
-  '*':
-    keep: true
-TobKed/label-when-approved-action:
-  '*':
-    keep: true
+  # Used on the grails-core 7.0.x and 7.1.x branches.
+  d96a555133c275a00949d2cc77b70fe9a4242ebf:
+    tag: v1.9.2
+    expires_at: 2027-03-30
+  # Used on the grails-core 9.0.x and 10.0.x branches.
+  89edf53f781ac41833b4bc74d0e19a5315c79c67:
+    tag: v1.10.0
+    expires_at: 2027-03-30
+  6b98511ce1346c7bf3edb23404008bfe57323c37:
+    tag: v1.10.2
 untitaker/hyperlink:
   9375bc4063712ad490d5eb3d54df0b6aade15e54:
     tag: 0.3.2
 uraimo/run-on-arch-action:
-  460cb8e6d9f726a588fc9b5e681c8a6cab09ae41:
-    tag: v3.2.0
-    expires_at: 2026-12-20
   fa1f3e7de95534497266c7265950b5188355fbfb:
     tag: v3.2.1
     expires_at: 2027-02-06
@@ -1252,9 +1284,6 @@ vapier/coverity-scan-action:
 vimtor/action-zip:
   5f1c4aa587ea41db1110df6a99981dbe19cee310:
     tag: v1
-vishalsinha21/dynamic-checklist:
-  '*':
-    keep: true
 zizmorcore/zizmor-action:
   cc914d7f3750a2d13d75c7f184a1060aa0e9d482:
     tag: v0.6.4
@@ -1270,3 +1299,6 @@ zizmorcore/zizmor-action:
     expires_at: 2027-02-19
   1b4550e929643b8b26a62303c6bd64814271a4f1:
     tag: v0.9.2
+    expires_at: 2027-03-24
+  1e39f8d373aa54ec2f761ee0c382a90848d21b38:
+    tag: v0.10.0

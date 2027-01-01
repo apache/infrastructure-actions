@@ -20,6 +20,7 @@ import subprocess
 from unittest import mock
 
 from verify_action_build.docker_build import (
+    build_log_excerpt,
     detect_node_version,
     _read_dockerfile_template,
     _print_docker_build_steps,
@@ -165,6 +166,71 @@ class TestReadDockerfileTemplate:
                    (tmp_path / "deleted-js.log").read_text().split()}
         expected = {name for name, text in files.items() if is_minified(text)}
         assert deleted == expected == {"index.js", "banner.js"}
+
+
+    def _install_script(self, tmp_path, npm: str) -> subprocess.CompletedProcess:
+        """Run the Dockerfile's dependency install step with a fake npm."""
+        content = _read_dockerfile_template()
+        start = content.index("RUN ", content.index(
+            "# Detect and install with the correct package manager"))
+        end = content.index("\n    fi\n", start) + len("\n    fi\n")
+        script = content[start + len("RUN "):end]
+        for name in ("/build-dir.txt", "/build-info.log", "/install.log", "/install-failed.txt"):
+            script = script.replace(name, str(tmp_path / name.lstrip("/")))
+        (tmp_path / "build-dir.txt").write_text(".")
+        fake = tmp_path / "bin" / "npm"
+        fake.parent.mkdir()
+        fake.write_text("#!/bin/sh\n" + npm)
+        fake.chmod(0o755)
+        return subprocess.run(
+            ["sh", "-c", script], cwd=tmp_path, check=True,
+            env={"PATH": f"{fake.parent}:/usr/bin:/bin"},
+        )
+
+    def test_failed_install_is_recorded(self, tmp_path):
+        self._install_script(tmp_path, "echo 'npm error code E401' >&2; exit 1\n")
+        assert (tmp_path / "install-failed.txt").exists()
+        assert "E401" in (tmp_path / "install.log").read_text()
+
+    def test_install_fallback_that_works_is_not_a_failure(self, tmp_path):
+        self._install_script(tmp_path, '[ "$1" = install ]\n')
+        assert not (tmp_path / "install-failed.txt").exists()
+
+
+class TestBuildLogExcerpt:
+    def test_failed_install_shows_the_install_log(self, tmp_path):
+        (tmp_path / "install-failed.txt").write_text("npm")
+        (tmp_path / "install.log").write_text("npm error code E401\n")
+        (tmp_path / "build.log").write_text("ncc: not found\n")
+        title, lines = build_log_excerpt(tmp_path)
+        assert "install" in title
+        assert lines == ["npm error code E401"]
+
+    def test_failed_build_shows_the_build_log(self, tmp_path):
+        (tmp_path / "install.log").write_text("added 10 packages\n")
+        (tmp_path / "build.log").write_text("error TS2304\n")
+        title, lines = build_log_excerpt(tmp_path)
+        assert "build" in title
+        assert lines == ["error TS2304"]
+
+    def test_long_log_is_cut_to_its_end(self, tmp_path):
+        (tmp_path / "build.log").write_text("".join(f"line {i}\n" for i in range(500)))
+        _, lines = build_log_excerpt(tmp_path)
+        assert lines[-1] == "line 499"
+        assert len(lines) <= 40
+
+    def test_terminal_escapes_are_removed(self, tmp_path):
+        (tmp_path / "build.log").write_text("\x1b[31mred\x1b[0m\x07\n")
+        assert build_log_excerpt(tmp_path)[1] == ["red"]
+
+    def test_symlink_is_not_followed(self, tmp_path):
+        secret = tmp_path / "host-file"
+        secret.write_text("secret\n")
+        (tmp_path / "build.log").symlink_to(secret)
+        assert build_log_excerpt(tmp_path)[1] == []
+
+    def test_no_logs(self, tmp_path):
+        assert build_log_excerpt(tmp_path)[1] == []
 
 
 class TestPrintDockerBuildSteps:

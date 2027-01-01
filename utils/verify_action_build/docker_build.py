@@ -70,6 +70,30 @@ def detect_node_version(
     return "20"
 
 
+# Terminal escape sequences, then any other control character but tab.
+_CONTROL_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\x00-\x08\x0b-\x1f\x7f]")
+_LOG_EXCERPT_LINES = 40
+
+
+def build_log_excerpt(work_dir: Path) -> tuple[str, list[str]]:
+    """Return a title and the last lines of the log that explains a failed build.
+
+    A failed dependency install makes every later step fail too, so its log
+    wins over the build log.  The lines come from the action's own tools:
+    control characters are removed, and callers must escape rich markup.
+    """
+    if (work_dir / "install-failed.txt").exists():
+        title, log = "Dependency install failed", work_dir / "install.log"
+    else:
+        title, log = "Output of the build steps", work_dir / "build.log"
+    # The action's code ran in the container and could have left a symlink here,
+    # which would make this print a file of the host.
+    if log.is_symlink() or not log.is_file():
+        return title, []
+    lines = [_CONTROL_RE.sub("", l) for l in log.read_text(errors="replace").split("\n")]
+    return title, [l for l in lines if l.strip()][-_LOG_EXCERPT_LINES:]
+
+
 def _print_docker_build_steps(build_result: subprocess.CompletedProcess[str]) -> None:
     """Parse and display Docker build step summaries from --progress=plain output."""
     build_output = build_result.stderr + build_result.stdout
@@ -273,6 +297,13 @@ def build_in_docker(
                     )
                     for f in kept_js_files:
                         console.print(f"    [dim]- {f}[/dim]")
+
+            # Read by build_log_excerpt() if nothing was rebuilt.
+            for name in ("install-failed.txt", "install.log", "build.log"):
+                subprocess.run(
+                    ["docker", "cp", f"{container_name}:/{name}", str(work_dir / name)],
+                    capture_output=True,
+                )
 
             action_type_result = subprocess.run(
                 ["docker", "cp", f"{container_name}:/action-type.txt", str(work_dir / "action-type.txt")],

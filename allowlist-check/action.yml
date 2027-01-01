@@ -31,11 +31,17 @@ inputs:
     default: ".github/**/*.yml"
   expiry-warning-days:
     description: >
-      Emit a (non-failing) warning when a workflow pins an allowlisted action
+      Emit a warning (or an error, see `fail-on-expiry`) when a workflow pins an allowlisted action
       whose approved version expires within this many days. Set to 0 to warn
       only once a pin has actually expired.
     required: false
     default: "30"
+  fail-on-expiry:
+    description: >
+      Set to "true" to fail the check, instead of only warning, when a pin
+      expires within `expiry-warning-days`.
+    required: false
+    default: "false"
   lockfile:
     description: >
       Path to the workflow lockfile written by `gh actions-lock`. When it
@@ -64,13 +70,13 @@ runs:
     - name: Fetch latest approved_patterns.yml and actions.yml from main
       shell: bash
       run: |
-        curl -sSfL \
+        curl -sSfL --retry 3 \
           "https://raw.githubusercontent.com/apache/infrastructure-actions/main/approved_patterns.yml" \
           -o "${{ runner.temp }}/approved_patterns.yml"
         # actions.yml carries the expires_at metadata used for expiry warnings.
         # Best-effort: if it can't be fetched, the check still runs, just
         # without expiry warnings.
-        curl -sSfL \
+        curl -sSfL --retry 3 \
           "https://raw.githubusercontent.com/apache/infrastructure-actions/main/actions.yml" \
           -o "${{ runner.temp }}/actions.yml" \
           || echo "::notice::Could not fetch actions.yml; expiry warnings disabled for this run."
@@ -83,4 +89,5 @@ runs:
       env:
         GITHUB_YAML_GLOB: ${{ inputs.scan-glob }}
         EXPIRY_WARNING_DAYS: ${{ inputs.expiry-warning-days }}
+        FAIL_ON_EXPIRY: ${{ inputs.fail-on-expiry }}
         LOCKFILE_PATH: ${{ inputs.lockfile }}

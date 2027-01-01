@@ -113,6 +113,62 @@ def _load_lock_file_exemptions(
     return result
 
 
+# Reviewed, content-pinned exemptions for the unverified-JS-download check.
+JS_DOWNLOAD_EXEMPTIONS_YML = (
+    Path(__file__).resolve().parent.parent.parent / "js_download_exemptions.yml"
+)
+
+_BLOB_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _load_js_download_exemptions(
+    path: Path = JS_DOWNLOAD_EXEMPTIONS_YML,
+) -> dict[tuple[str, str], set[tuple[str, str]]]:
+    """Parse js_download_exemptions.yml into {(org, repo): {(path, blob_sha)}}.
+
+    Same minimal line-based subset as ``_load_lock_file_exemptions``::
+
+        org/repo:
+          - path/to/file.ts@<40-hex blob sha>
+
+    An entry without a well-formed 40-hex blob SHA is ignored, so a typo can
+    only leave a finding flagged, never exempt a file it didn't pin.
+    """
+    result: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    if not path.exists():
+        return result
+
+    current: tuple[str, str] | None = None
+    for raw in path.read_text().splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        if not line[0].isspace() and line.endswith(":"):
+            orgrepo = line[:-1].strip().strip("'\"")
+            if "/" in orgrepo:
+                org, repo = orgrepo.split("/", 1)
+                current = (org.lower(), repo.lower())
+                result.setdefault(current, set())
+            else:
+                current = None
+            continue
+        if current is not None:
+            stripped = line.lstrip()
+            if stripped.startswith("- "):
+                entry = stripped[2:].strip().strip("'\"")
+                file_path, sep, blob = entry.rpartition("@")
+                blob = blob.lower()
+                if sep and file_path and _BLOB_SHA_RE.match(blob):
+                    result[current].add((file_path, blob))
+    return result
+
+
+def _git_blob_sha(content: str) -> str:
+    """Git blob SHA-1 of ``content`` encoded as UTF-8 (``git hash-object``)."""
+    data = content.encode("utf-8")
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 @dataclass
 class VisitedAction:
     """One node in a depth-first walk of a composite action graph.
@@ -1969,11 +2025,33 @@ def analyze_binary_downloads(
                     f"{path} line {line_num}: unverified download: {snippet[:80]}"
                 )
 
+    js_exemptions = _load_js_download_exemptions().get(
+        (org.lower(), repo.lower()), set(),
+    )
     for path, content in js_files_to_scan:
         downloads = _find_binary_downloads_js(content)
         if not downloads:
             continue
         any_downloads = True
+        blob = _git_blob_sha(content)
+        if (path, blob) in js_exemptions:
+            console.print(
+                f"  [green]✓[/green] {escape(path)}: {len(downloads)} JS download "
+                f"pattern(s) — exempted in js_download_exemptions.yml "
+                f"(reviewed, pinned to blob {blob[:12]})"
+            )
+            for line_num, snippet in downloads:
+                warnings.append(
+                    f"{path} line {line_num}: JS download pattern exempted "
+                    f"(reviewed, blob {blob[:12]}): {snippet[:80]}"
+                )
+            continue
+        if any(p == path for p, _ in js_exemptions):
+            console.print(
+                f"  [yellow]![/yellow] {escape(path)}: exemption in "
+                f"js_download_exemptions.yml is pinned to a different blob "
+                f"(now {blob[:12]}); file changed, scanning it normally"
+            )
         has_verify = any(p.search(content) for p in _JS_VERIFICATION_PATTERNS)
         if has_verify:
             console.print(

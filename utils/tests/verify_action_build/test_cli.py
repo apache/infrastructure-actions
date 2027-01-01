@@ -17,13 +17,15 @@
 # under the License.
 #
 import os
+import subprocess
 from unittest import mock
 
 import pytest
 
 from verify_action_build.cli import main
 
-from .test_pr_extraction import PR_1585_DIFF
+from .test_pr_extraction import IN_PLACE_DIFF, NEW_SHA, PR_1585_DIFF, SYNC_9462538D_DIFF
+from .test_security import _stderr_text
 
 
 class TestMain:
@@ -138,6 +140,69 @@ class TestMain:
         diff = PR_1585_DIFF.replace("+- DigitalPebble/aspen@v1", "+- some-org/tool@*")
         assert self._run_from_pr(diff) == 0
         assert "some-org/tool@*" in " ".join(capsys.readouterr().err.split())
+
+    def test_from_pr_in_place_replacement_is_verified(self):
+        verified = []
+        with mock.patch(
+            "verify_action_build.cli.verify_single_action",
+            side_effect=lambda ref, **k: verified.append(ref) or True,
+        ):
+            assert self._run_from_pr(IN_PLACE_DIFF) == 0
+        assert verified == ["advanced-security/dismiss-alerts@" + NEW_SHA]
+
+    def _run_three_refs(self, outcomes):
+        """Run a PR adding three actions; each outcome is a result or an exception."""
+        diff = (
+            "diff --git a/actions.yml b/actions.yml\n"
+            "--- a/actions.yml\n"
+            "+++ b/actions.yml\n"
+            "@@ -0,0 +1,9 @@\n"
+        )
+        for name, char in (("one", "1"), ("two", "2"), ("three", "3")):
+            diff += f"+org/{name}:\n+  {char * 40}:\n+    tag: v1.0.0\n"
+        with mock.patch(
+            "verify_action_build.cli.verify_single_action", side_effect=outcomes,
+        ) as verify:
+            code = self._run_from_pr(diff)
+        return code, [call.args[0].split("@")[0] for call in verify.call_args_list]
+
+    def test_from_pr_checks_every_action_after_a_failure(self, capsys):
+        code, verified = self._run_three_refs([False, True, False])
+        assert code == 1
+        assert verified == ["org/one", "org/two", "org/three"]
+        summary = _stderr_text(capsys).split("2 of 3 actions failed verification")[1]
+        assert "org/one@" in summary
+        assert "org/two@" not in summary
+        assert "org/three@" in summary
+
+    @pytest.mark.parametrize(
+        "error", [subprocess.CalledProcessError(1, ["docker", "build"]), SystemExit(0)],
+    )
+    def test_from_pr_error_in_one_action_fails_but_checks_the_rest(self, error, capsys):
+        code, verified = self._run_three_refs([error, True, True])
+        assert code == 1
+        assert verified == ["org/one", "org/two", "org/three"]
+        assert "1 of 3 actions failed verification" in _stderr_text(capsys)
+
+    def test_from_pr_all_actions_pass(self, capsys):
+        code, verified = self._run_three_refs([True, True, True])
+        assert code == 0
+        assert len(verified) == 3
+        assert "failed verification" not in _stderr_text(capsys)
+
+    def test_from_pr_unattributed_hash_fails(self, capsys):
+        assert self._run_from_pr(SYNC_9462538D_DIFF) == 1
+        out = _stderr_text(capsys)
+        assert "e544b780808654ba8ceba5fb2fe2897103d92ff4" in out
+        assert "cannot be verified" in out
+        assert "nothing to verify" not in out
+
+    def test_from_pr_unparseable_diff_fails(self, capsys):
+        diff = IN_PLACE_DIFF.replace("@@ -44,7 +44,7 @@", "@@ -44,5 +44,5 @@")
+        assert self._run_from_pr(diff) == 1
+        out = _stderr_text(capsys)
+        assert "could not be parsed" in out
+        assert "nothing to verify" not in out
 
     def test_from_pr_when_diff_fetch_fails_errors(self):
         with mock.patch("sys.argv", ["verify-action-build", "--from-pr", "999"]):

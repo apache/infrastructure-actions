@@ -150,6 +150,12 @@ class TestVerifySingleActionLockFileRetry:
             "diff_approved_vs_new": mock.patch(
                 "verify_action_build.verification.diff_approved_vs_new",
             ),
+            # A branch or tag reaches the commit; test_unreachable_commit.py
+            # covers the other case.
+            "commit_reachable": mock.patch(
+                "verify_action_build.verification.commit_reachable",
+                return_value=True,
+            ),
         }
         started = {name: p.start() for name, p in patches.items()}
         started["_patchers"] = list(patches.values())
@@ -306,6 +312,58 @@ class TestVerifySingleActionLockFileRetry:
         assert "review manually" in row[2]
 
 
+    def _failed_build(self, *, diffs: list[bool], approved: list[dict]):
+        captured: dict = {}
+
+        def capture_summary(*args, **kwargs):
+            captured["checks"] = kwargs.get("checks_performed") or args[9]
+
+        started = self._patch_stack(
+            approved=approved,
+            diff_js_side_effect=diffs,
+            extra_patches=[
+                ("show_verification_summary", mock.patch(
+                    "verify_action_build.verification.show_verification_summary",
+                    side_effect=capture_summary)),
+                ("rebuild_produced_no_js", mock.patch(
+                    "verify_action_build.verification.rebuild_produced_no_js",
+                    return_value=True)),
+                ("build_log_excerpt", mock.patch(
+                    "verify_action_build.verification.build_log_excerpt",
+                    return_value=("Dependency install failed", ["npm error [red]"]))),
+                ("Panel", mock.patch("verify_action_build.verification.Panel")),
+            ],
+        )
+        try:
+            result = verify_single_action("org/repo@" + "c" * 40, ci_mode=True)
+            panels = [str(c.args[0]) for c in started["Panel"].call_args_list]
+        finally:
+            self._stop(started)
+        row = next(r for r in captured["checks"] if r[0] == "JS build verification")
+        return result, row, "\n".join(panels)
+
+    def test_failed_build_is_not_reported_as_a_difference(self):
+        """rustsec/audit-check v2.0.0 in #1718: npm could not install a
+        dependency, so dist/ was never rebuilt, yet the result read
+        "Differences detected"."""
+        result, row, panels = self._failed_build(diffs=[False], approved=[])
+        assert result is False
+        assert row[1] == "fail"
+        assert "rebuild failed" in row[2]
+        assert "Differences detected" not in panels
+        assert "could not be rebuilt" in panels
+        # The log is shown, with its brackets escaped for rich.
+        assert "npm error \\[red]" in panels
+
+    def test_failed_build_that_works_with_approved_lock_files(self):
+        result, row, panels = self._failed_build(
+            diffs=[False, True],
+            approved=[{"hash": "b" * 40, "version": "v1.0.0"}],
+        )
+        assert result is False
+        assert "approved lock files" in row[2]
+
+
 class TestVerifySingleActionResultMessage:
     """The RESULT panel text must describe the actual failure cause."""
 
@@ -343,6 +401,12 @@ class TestVerifySingleActionResultMessage:
             ),
             "diff_approved_vs_new": mock.patch(
                 "verify_action_build.verification.diff_approved_vs_new",
+            ),
+            # A branch or tag reaches the commit; test_unreachable_commit.py
+            # covers the other case.
+            "commit_reachable": mock.patch(
+                "verify_action_build.verification.commit_reachable",
+                return_value=True,
             ),
             "analyze_binary_downloads_recursive": mock.patch(
                 "verify_action_build.verification.analyze_binary_downloads_recursive",
