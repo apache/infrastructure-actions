@@ -812,7 +812,7 @@ stay clean when stdout is piped or redirected.
 | Flag | Description |
 |------|-------------|
 | `--org ORG` | Organisation to sweep (default: `apache`). |
-| `--batch-size N` | Repositories per GraphQL query (default: 20). |
+| `--batch-size N` | Repositories per GraphQL query (default: 10). |
 | `--prs N` | Open PRs sampled per repository, most recently updated first (default: 3). |
 | `--suites N` | Check suites read per commit (default: 5). |
 | `--workers N` | Batched queries in flight (default: 3). |
@@ -841,8 +841,8 @@ Each phase is announced with a banner and closed with its elapsed time and the G
 spent, and while it runs it draws a live progress bar:
 
 ```text
-▸ Phase 2/3  Status  62 queries of up to 20 repos
-  Status ━━━━━━━━━━━━━╺━━━━━━━━━  38/62  61% 4102 pts 0:01:12 eta 0:00:45
+▸ Phase 2/3  Status  132 queries of up to 10 repos
+  Status ━━━━━━━━━━━━━╺━━━━━━━━━  81/132  61% 4102 pts 0:01:12 eta 0:00:45
 ```
 
 The points figure is colour-coded — green above 2,000, yellow down to the 200-point floor, red
@@ -853,7 +853,7 @@ to one line per step (every page during discovery, every tenth batch afterwards)
 files readable and greppable:
 
 ```text
-  Status 10/62  4102 pts
+  Status 10/132  4102 pts
 ```
 
 The run ends with a `Run diagnostics` table — queries issued, retries, batches split, repositories
@@ -1058,14 +1058,17 @@ only reaches 57% -- and every repository it fails to cover costs about one cheap
 The two budgets are separate pools of 5,000, and a full REST pass uses only ~2,100-2,800 calls, so
 GraphQL points are the scarce resource, not REST calls. Keeping the cheap pass genuinely cheap is
 therefore also what keeps the sweep accurate. Each run prints the open-PR distribution during
-discovery, so the trade-off can be re-checked against the organisation as it is today. Three safeguards keep a
-sweep inside the caller's hourly allowance:
+discovery, so the trade-off can be re-checked against the organisation as it is today. These safeguards keep a
+sweep inside GitHub's limits:
 
 - every query asks for `rateLimit { cost remaining resetAt }`, and the sweep stops with a warning
   once fewer than 200 points remain, reporting partial counts rather than dying;
-- transient failures (502, and rate-limit rejections) are retried with 4s/16s/64s backoff, because
-  GitHub enforces a per-minute points cap as well as the hourly one;
-- `--workers` defaults to 3 — higher concurrency reliably trips that per-minute cap mid-sweep.
+- transient failures such as a 502 are retried with 4s/16s/64s backoff, and a rate-limit rejection
+  pauses every worker, because GitHub enforces a per-minute points cap as well as the hourly one;
+- `--workers` defaults to 3 — higher concurrency reliably trips that per-minute cap mid-sweep. The
+  scheduled snapshot uses 2, since nobody waits for it;
+- `--batch-size` defaults to 10, because GitHub also caps the work a single query may do. At 20,
+  dozens of batches per sweep failed with `RESOURCE_LIMITS_EXCEEDED` and were split and sent again.
 
 Note that the REST `/rate_limit` endpoint is **not** a reliable pre-flight check here: it can report
 a full GraphQL budget (`5000/5000, used=0`) while the API is actively rejecting queries with

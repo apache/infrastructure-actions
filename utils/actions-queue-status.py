@@ -1348,7 +1348,10 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument("--org", default="apache", help="organisation to sweep (default: apache)")
-    parser.add_argument("--batch-size", type=int, default=20, help="repos per GraphQL query")
+    # GitHub caps the work one query may do, whatever its points cost. At 20 a sweep
+    # had dozens of batches fail with RESOURCE_LIMITS_EXCEEDED, to be split and sent again:
+    # wasted load on top of the rate limits. At 10 the same repos went through first time.
+    parser.add_argument("--batch-size", type=int, default=10, help="repos per GraphQL query")
     # GraphQL's node cost climbs sharply with this: measured over the ~1250 apache repos
     # with workflows, a sweep costs ~250 points at 3, ~2700 at 5 and ~21000 at 10, against
     # a 5000/hour budget. Raising it only buys coverage of quiet repos, and those cost one
