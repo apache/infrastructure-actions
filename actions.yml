@@ -93,15 +93,18 @@ astral-sh/setup-uv:
 awalsh128/cache-apt-pkgs-action:
   5902b33ae29014e6ca012c5d8025d4346556bd40:
     tag: v1.4.3
-    expires_at: 2027-03-30
+    expires_at: 2027-03-26
   553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9:
     tag: v1.6.3
-    expires_at: 2027-03-30
+    expires_at: 2027-03-26
   9b0ebd2696a96af6cadc7d8863f1facc97353a82:
     tag: v2.0.4
-    expires_at: 2027-03-30
+    expires_at: 2027-03-26
   e2386ded6683564b40299d8b8e2ecd74275cd899:
     tag: v2.1.0
+    expires_at: 2027-03-26
+  c94039ec936d18cf227a4c6ed35305ea979dd87d:
+    tag: v2.1.1
 aws-actions/configure-aws-credentials:
   e1253824e5c10ff9df46874f81ed3ec929e19cfd:
     tag: v6.3.0
