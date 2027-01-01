@@ -63,7 +63,7 @@ jobs:
 
       - name: Summarize
         run: |
-          jq -r '"\(.captured_at): \(.totals.running_jobs) running, \(.totals.queued_jobs) queued across \(.totals.repos_active) of \(.totals.repos_with_actions) repos" + (if .totals.truncated then " (partial: points budget ran out)" else "" end)' \
+          jq -r '"\(.captured_at): \(.totals.running_jobs) running, \(.totals.queued_jobs) queued across \(.totals.repos_active) of \(.totals.repos_with_actions) repos" + (if (.counters.repos_skipped // 0) > 0 then ", \(.counters.repos_skipped) repos skipped" else "" end) + (if .totals.truncated then " (partial: points budget ran out)" else "" end)' \
             snapshots/*.json >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Keep the snapshot

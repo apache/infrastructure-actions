@@ -347,3 +347,112 @@ def test_snapshot_records_label_split(status, monkeypatch, tmp_path):
 
     assert [row["label"] for row in snapshot["by_label"]] == ["ubuntu-latest", "ubuntu-slim"]
     assert snapshot["parameters"]["by_label"] is True
+
+
+# The body order matters: GitHub puts the documentation URL first, so cutting the text
+# short used to drop the only words that marked the response as a rate limit.
+SECONDARY_LIMIT_BODY = (
+    '{\n  "documentation_url": "https://docs.github.com/graphql/overview/rate-limits-and-node-'
+    'limits-for-the-graphql-api#secondary-rate-limits",\n'
+    '  "message": "You have exceeded a secondary rate limit. Please wait a few minutes."\n}'
+)
+GOOD_BODY = '{"data": {"rateLimit": {"cost": 1, "remaining": 4000}}}'
+
+
+class FakeClock:
+    """Stands in for the `time` module: sleeping only moves the clock."""
+
+    def __init__(self):
+        self.now = 1000.0
+        self.sleeps = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class FakeHttp:
+    """A --no-gh client answered from `replies`; an exception in the list is raised."""
+
+    def __init__(self, status):
+        self.status = status
+        self.clock = FakeClock()
+        self.replies = []
+        self.client = status.GraphQLClient(token="t", use_requests=True)
+
+    def send(self, *_, **__):
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        code, body, *headers = reply
+        response = self.status.requests.Response()
+        response.status_code = code
+        response._content = body.encode()
+        response.headers.update(*headers)
+        return response
+
+    def call(self, api):
+        return self.client.query("{ x }") if api == "graphql" else self.client.rest("x")
+
+
+@pytest.fixture
+def http(status, monkeypatch):
+    fake = FakeHttp(status)
+    monkeypatch.setattr(status, "time", fake.clock)
+    for method in ("get", "post", "request"):
+        monkeypatch.setattr(status.requests, method, fake.send)
+    return fake
+
+
+@pytest.mark.parametrize("api", ["graphql", "rest"])
+@pytest.mark.parametrize(
+    "reply", [(200, ""), (200, "<html>Unicorn!</html>"), (502, "<html>"), "timeout", "connection"]
+)
+def test_transient_http_failure_is_retried(status, http, api, reply):
+    errors = {
+        "timeout": status.requests.exceptions.ReadTimeout("slow"),
+        "connection": status.requests.exceptions.ConnectionError("reset by peer"),
+    }
+    http.replies = [errors.get(reply, reply), (200, GOOD_BODY)]
+
+    assert http.call(api) == status.json.loads(GOOD_BODY)
+
+
+def test_persistent_garbage_gives_up_without_raising(http):
+    http.replies = [(200, "")] * 10
+
+    assert "__error__" in http.call("graphql")
+    assert http.call("rest") is None
+
+
+@pytest.mark.parametrize("api", ["graphql", "rest"])
+@pytest.mark.parametrize(
+    "code, headers, pause", [(403, {}, 60), (429, {}, 60), (403, {"Retry-After": "90"}, 90)]
+)
+def test_rate_limit_is_waited_out(status, http, api, code, headers, pause):
+    http.replies = [(code, SECONDARY_LIMIT_BODY, headers), (200, GOOD_BODY)]
+
+    assert http.call(api) == status.json.loads(GOOD_BODY)
+    assert sum(http.clock.sleeps) == pause
+
+
+def test_rate_limit_holds_back_every_later_query(http):
+    http.replies = [(403, SECONDARY_LIMIT_BODY), (200, GOOD_BODY)]
+    http.client.query("{ x }", attempts=1)
+    assert http.clock.sleeps == []
+
+    http.client.query("{ y }")  # Another worker's query: it must not hit the limit again.
+
+    assert sum(http.clock.sleeps) == 60
+
+
+@pytest.mark.parametrize("api", ["graphql", "rest"])
+def test_permission_error_is_not_retried(http, api):
+    http.replies = [(403, '{"message": "Resource not accessible by integration"}')]
+
+    http.call(api)
+
+    assert http.replies == [] and http.clock.sleeps == []

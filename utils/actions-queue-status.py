@@ -110,7 +110,15 @@ APPROVAL_RUN_STATES = {"waiting", "action_required", "requested", "pending"}
 # GitHub answers a query it considers too expensive with a bare 502 rather than a typed
 # error, and enforces the points budget per minute as well as per hour — so a burst
 # trips it even when the hourly balance looks healthy. Both are worth waiting out.
-RETRYABLE = ("502", "503", "504", "rate limit", "RATE_LIMIT", "secondary rate", "timeout")
+RATE_LIMITED = ("rate limit", "rate-limit", "RATE_LIMIT", "HTTP 429")
+UNREADABLE = "unreadable response"
+RETRYABLE = ("502", "503", "504", "timeout", "connection failed", UNREADABLE, *RATE_LIMITED)
+
+# Seconds every worker stays quiet once one of them is rate limited. GitHub asks for at
+# least a minute unless it sends Retry-After; the cap keeps an hourly reset from stalling
+# the sweep for longer than it is worth.
+RATE_LIMIT_PAUSE = 60
+RATE_LIMIT_PAUSE_MAX = 300
 
 # Points held back so a sweep never leaves the caller's hourly budget at zero.
 BUDGET_FLOOR = 200
@@ -422,6 +430,7 @@ class GraphQLClient:
         self._lock = threading.Lock()
         self._remaining: int | None = None
         self._first_remaining: int | None = None
+        self._quiet_until = 0.0
         if use_requests and not token:
             raise SystemExit(
                 "--no-gh requires --github-token, GH_TOKEN, GITHUB_TOKEN or an authenticated gh CLI"
@@ -469,18 +478,57 @@ class GraphQLClient:
         try:
             return json.loads(result.stdout), ""
         except json.JSONDecodeError:
-            return None, result.stdout.strip()[:200]
+            return None, f"{UNREADABLE}: {result.stdout.strip()[:150]}"
 
-    def _call_requests(self, query: str, variables: dict) -> tuple[dict | None, str]:
-        response = requests.post(
-            GITHUB_GRAPHQL_URL,
-            headers={"Authorization": f"bearer {self.token}", "Accept": "application/json"},
-            json={"query": query, "variables": variables},
-            timeout=60,
-        )
-        if response.status_code != 200:
-            return None, f"HTTP {response.status_code}: {response.text[:150]}"
-        return response.json(), ""
+    def _call_requests(self, method: str, url: str, **kwargs) -> tuple[dict | None, str]:
+        """Send one request, returning the payload, or None and why there is none."""
+        headers = {"Authorization": f"bearer {self.token}", "Accept": "application/json"}
+        try:
+            response = requests.request(method, url, headers=headers, timeout=60, **kwargs)
+        except requests.exceptions.Timeout as exc:
+            return None, f"timeout: {exc}"[:200]
+        except requests.exceptions.RequestException as exc:
+            return None, f"connection failed: {exc}"[:200]
+        try:
+            payload = response.json()
+        except requests.exceptions.JSONDecodeError:
+            payload = None
+        if response.status_code == 200:
+            if payload is None:
+                # Seen under load: a 200 whose body is empty or an HTML error page.
+                return None, f"HTTP 200, {UNREADABLE}: {response.text[:150]}"
+            return payload, ""
+        # The message goes first: the raw body can open with a long documentation URL, and
+        # cutting that short loses the words that tell a rate limit from a refusal.
+        reason = response.text[:150]
+        if isinstance(payload, dict) and payload.get("message"):
+            reason = f"{payload['message']} ({payload.get('documentation_url')})"
+        error = f"HTTP {response.status_code}: {reason}"
+        retry_after = response.headers.get("Retry-After", "")
+        if retry_after.isdecimal():
+            self._go_quiet(int(retry_after))
+        return None, error
+
+    def _go_quiet(self, seconds: int) -> None:
+        """Hold back every worker's next request: the limit is on the token, not the thread."""
+        until = time.monotonic() + min(seconds, RATE_LIMIT_PAUSE_MAX)
+        with self._lock:
+            self._quiet_until = max(self._quiet_until, until)
+
+    def _wait_while_quiet(self) -> None:
+        while True:
+            with self._lock:
+                left = self._quiet_until - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(left)
+
+    def _backoff(self, error: str, delay: int) -> int:
+        """Return how long to sleep before a retry; a rate limit pauses all workers instead."""
+        if not any(marker in error for marker in RATE_LIMITED):
+            return delay
+        self._go_quiet(RATE_LIMIT_PAUSE)
+        return 0
 
     def query(self, query: str, variables: dict | None = None, attempts: int = 4) -> dict:
         """Run a query, retrying transient failures, and return the payload.
@@ -491,9 +539,12 @@ class GraphQLClient:
         variables = variables or {}
         error = "no attempt made"
         for attempt in range(attempts):
+            self._wait_while_quiet()
             self._count("graphql_queries")
             payload, error = (
-                self._call_requests(query, variables)
+                self._call_requests(
+                    "POST", GITHUB_GRAPHQL_URL, json={"query": query, "variables": variables}
+                )
                 if self.use_requests
                 else self._call_gh(query, variables)
             )
@@ -505,17 +556,18 @@ class GraphQLClient:
             if not any(marker in error for marker in RETRYABLE):
                 self._detail(f"[yellow]query failed, not retryable:[/] {escape(error)}")
                 break
+            # 4s, 16s, 64s, so a struggling server gets real time to recover. Worked out
+            # even for the last attempt: other workers, and the halves of a split batch,
+            # have to sit out a rate limit that this query gives up on.
+            delay = self._backoff(error, 4 ** (attempt + 1))
             if attempt == attempts - 1:
                 # Nothing follows the last attempt, so sleeping its backoff would only
                 # delay the give-up by minutes.
                 break
-            # 4s, 16s, 64s. The per-minute points cap needs real time to drain; a tight
-            # retry only burns more of the budget it is waiting on.
-            delay = 4 ** (attempt + 1)
             self._count("graphql_retries")
             self._detail(
-                f"[yellow]query attempt {attempt + 1}/{attempts} failed, retrying in "
-                f"{delay}s:[/] {escape(error)}"
+                f"[yellow]query attempt {attempt + 1}/{attempts} failed, retrying "
+                f"{f'in {delay}s' if delay else 'after the rate-limit pause'}:[/] {escape(error)}"
             )
             time.sleep(delay)
         self._count("graphql_failures")
@@ -524,16 +576,12 @@ class GraphQLClient:
     def rest(self, path: str, attempts: int = 3) -> dict | None:
         """GET a REST endpoint, retrying transient failures. None when it cannot be read."""
         for attempt in range(attempts):
+            self._wait_while_quiet()
             self._count("rest_requests")
             if self.use_requests:
-                response = requests.get(
-                    f"{GITHUB_REST_URL}/{path}",
-                    headers={"Authorization": f"bearer {self.token}", "Accept": "application/json"},
-                    timeout=60,
-                )
-                if response.status_code == 200:
-                    return response.json()
-                error = f"HTTP {response.status_code}"
+                payload, error = self._call_requests("GET", f"{GITHUB_REST_URL}/{path}")
+                if payload is not None:
+                    return payload
             else:
                 result = subprocess.run(
                     ["gh", "api", "--method", "GET", path], capture_output=True, text=True, check=False
@@ -550,13 +598,14 @@ class GraphQLClient:
                 self._count("rest_failures")
                 self._detail(f"[yellow]REST {escape(path)} failed:[/] {escape(error)}")
                 return None
+            delay = self._backoff(error, 5 * (attempt + 1))
             if attempt == attempts - 1:
                 break  # As above: no attempt follows, so the backoff would buy nothing.
-            delay = 5 * (attempt + 1)
             self._count("rest_retries")
             self._detail(
                 f"[yellow]REST {escape(path)} attempt {attempt + 1}/{attempts} failed, "
-                f"retrying in {delay}s:[/] {escape(error)}"
+                f"retrying {f'in {delay}s' if delay else 'after the rate-limit pause'}:[/] "
+                f"{escape(error)}"
             )
             time.sleep(delay)
         self._count("rest_failures")
