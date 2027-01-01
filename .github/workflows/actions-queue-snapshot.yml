@@ -19,7 +19,8 @@
 # Every three hours, sweeps the apache org with utils/actions-queue-status.py
 # and keeps the raw result -- every repo's queued and running jobs, split by
 # runner label -- as a date-named JSON artifact for a month, so runner load
-# can be analysed over time. See README.md, "Scheduled Snapshots".
+# can be analysed over time. See README.md, "Scheduled Snapshots". Then reports the trends
+# across all of them in the job summary. See README.md, "The Trends Report".
 name: Snapshot Actions queue
 
 on:
@@ -44,6 +45,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read  # checkout of utils/; the swept repos are public
+      actions: read  # earlier snapshots and the history, kept as this workflow's artifacts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -85,3 +87,24 @@ jobs:
           path: snapshots/
           if-no-files-found: error
           retention-days: 31
+
+      # Trends across all snapshots, after this one is safely stored: a report that fails
+      # must not cost a snapshot. What it shows is set in utils/actions-queue-report.toml.
+      - name: Report trends
+        id: report
+        continue-on-error: true
+        run: |
+          uv run utils/actions-queue-report.py --snapshot-dir snapshots \
+            --history history/history.json --output "${GITHUB_STEP_SUMMARY}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Snapshots expire after a month; the history carries their figures on from run to run.
+      - name: Keep the history
+        if: steps.report.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: actions-queue-history
+          path: history/
+          if-no-files-found: error
+          retention-days: 90

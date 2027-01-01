@@ -1010,6 +1010,72 @@ token. If its snapshots show `truncated` or a non-zero `repos_skipped` or
 repositories too. The earliest snapshots can be missing hundreds of repositories, because
 rate-limited queries were not retried then; check `repos_skipped` before comparing totals.
 
+#### The Trends Report
+
+After each scheduled snapshot, [`actions-queue-report.py`](utils/actions-queue-report.py) writes the
+trends across all of them to the job summary, as charts and tables: load per day, week and month,
+the PMCs that queue the most on average and at peaks, how full each group of runners is, the busiest
+hours, and who starts the most runs. To see it, open the latest run of
+[Snapshot Actions queue](https://github.com/apache/infrastructure-actions/actions/workflows/actions-queue-snapshot.yml).
+
+It works in three steps, so that each can change without the others:
+
+1. **Collect.** New snapshots are merged into a compact history, kept as the
+   `actions-queue-history` artifact and passed on from run to run. Snapshots expire after 31 days;
+   the history keeps their figures for a year. The artifact itself lasts 90 days, so it survives as
+   long as the workflow is not stopped for longer.
+2. **Measure.** Each metric becomes a series of values over time, per PMC, repository, runner label
+   or runner pool.
+3. **Render.** The sections listed in
+   [`utils/actions-queue-report.toml`](utils/actions-queue-report.toml) are drawn in that order.
+
+Most changes need only that file. For example, this adds the repositories that start the most runs:
+
+```toml
+[[section]]
+kind = "ranking"
+title = "Repositories starting the most runs"
+metric = "runs"
+by = "repo"
+windows = ["week"]
+top = 20
+```
+
+| `kind` | Shows | Options |
+|--------|-------|---------|
+| `headline` | The latest snapshot next to the 7-day average and 30-day peak | |
+| `trend` | Average and peak per period, as charts and a table | `metrics`, `periods` |
+| `ranking` | Who accounts for most of a metric, with share, peak and daily trend | `metric`, `by`, `windows`, `top`, `chart` |
+| `peaks` | The highest moments, and who was behind each | `metric`, `by`, `window`, `top`, `contributors` |
+| `utilisation` | Running jobs against capacity, and how often jobs wait | `by`, `windows`, `top` |
+| `hours` | The average through the day | `metric`, `window` |
+
+- `metric`: `queued_jobs`, `running_jobs`, or `runs` (workflow runs started per day).
+- `by`: `pmc`, `repo`, `label`, or `pool`, a group of labels defined under `[pools]`. `runs` can only
+  be split by `pmc` or `repo`.
+- `windows` and `periods`: `day`, `week`, `month`. A window is the time up to now; a period is a
+  calendar one. A window is left out while it holds nothing more than a shorter one.
+
+A new kind of section is one function in the script, registered with `@section`. A mistake in the
+file is reported by section and option name. To try a change, download some snapshots and run:
+
+```bash
+uv run utils/actions-queue-report.py --offline --snapshot-dir snapshots
+```
+
+How to read it:
+
+- A snapshot is taken every three hours, so a short burst between two of them goes unseen. Peaks are
+  the highest *observed* values.
+- Runner capacity needs `admin:org` to read. Until it is set under `[capacity]`, utilisation is
+  measured against the most jobs ever seen running at once, which overstates it.
+- Snapshots that skipped repositories are left out of averages when at least half are complete.
+  Otherwise they are included and the figures are marked.
+- Runs are counted once a day, for the day before, and only for repositories that had a job in one
+  of that day's snapshots.
+
+A report that fails does not fail the workflow, and leaves the stored history as it was.
+
 #### The Stored Repository List
 
 Discovery is the slowest and most rate-limit-hungry phase of a sweep — it walks every repository in
