@@ -433,3 +433,17 @@ def test_old_entries_leave_the_history(report):
     )
     report.prune(history, NOW, 366)
     assert len(history["snapshots"]) == 1 and list(history["runs"]) == ["2027-03-09"]
+
+
+def test_chart_axis_starts_at_zero(report):
+    """Mermaid starts it near the lowest value by default, which makes that bar look empty."""
+    drawn = report.chart("t", "jobs", ["a", "b"], [("bar", [434.0, 712.0]), ("line", [556.0, 831.0])])
+    assert '  y-axis "jobs" 0 --> 831.0' in drawn.splitlines()
+    # All zeros still needs an axis with some length.
+    assert '"jobs" 0 --> 1.0' in report.chart("t", "jobs", ["a"], [("bar", [0.0])])
+
+
+def test_ranking_chart_is_horizontal_so_long_names_fit(report):
+    history = history_of(report, snapshot(1, ("shardingsphere", "x", 5, 0)))
+    ranking = draw(report, history, "ranking", metric="queued_jobs", windows=["day"], chart=True)
+    assert "xychart-beta horizontal" in ranking

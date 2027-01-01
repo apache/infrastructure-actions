@@ -381,21 +381,25 @@ def table(headers: list[str], rows: Iterable[list[str]], prose: tuple[str, ...] 
     return "\n".join("| " + " | ".join(line) + " |" for line in lines)
 
 
-def chart(title: str, unit: str, labels: list[str], series: list[tuple[str, list[float]]]) -> str:
-    """Draw bars and lines on one axis.
+def chart(
+    title: str, unit: str, labels: list[str], series: list[tuple[str, list[float]]], horizontal: bool = False
+) -> str:
+    """Draw bars and lines on one axis. `horizontal` leaves room for long labels.
 
-    Mermaid shows no legend, so the title has to say which series is which.
+    Mermaid shows no legend, so the title has to say which series is which. Left alone it
+    also starts the axis near the lowest value, which makes that bar look empty.
     """
+    top = max((value for _, values in series for value in values), default=0) or 1.0
 
     def quoted(value: str) -> str:
         return '"' + re.sub(r"[^\w .,:;/=*+()%-]", "?", value) + '"'
 
     lines = [
         "```mermaid",
-        "xychart-beta",
+        "xychart-beta horizontal" if horizontal else "xychart-beta",
         f"  title {quoted(title)}",
         f"  x-axis [{', '.join(quoted(label) for label in labels)}]",
-        f"  y-axis {quoted(unit)}",
+        f"  y-axis {quoted(unit)} 0 --> {top:.1f}",
         *(f"  {kind} [{', '.join(f'{value:.1f}' for value in values)}]" for kind, values in series),
         "```",
     ]
@@ -508,7 +512,8 @@ def render_ranking(data: Data, options: dict) -> str:
         body = [table(headers, rows, prose=("Daily trend",))]
         if options["chart"]:
             bars = [averages[key] for key in leaders]
-            body.insert(0, chart(f"Average {unit}, last {WINDOWS[window][0]}", unit, leaders, [("bar", bars)]))
+            name = f"Average {unit}, last {WINDOWS[window][0]}"
+            body.insert(0, chart(name, unit, leaders, [("bar", bars)], horizontal=True))
         if partial:
             body.append(PARTIAL_NOTE.replace("\\* ", ""))
         blocks.append(folded(title, "\n\n".join(body), is_open=not blocks))
