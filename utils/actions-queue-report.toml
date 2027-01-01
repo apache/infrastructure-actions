@@ -47,6 +47,8 @@ kind = "trend"
 title = "Queue and runner load over time"
 metrics = ["queued_jobs", "running_jobs"]
 periods = ["day", "hour", "week", "month"]
+by = "pmc"
+contributors = 3
 
 [[section]]
 kind = "ranking"

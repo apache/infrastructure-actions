@@ -250,6 +250,7 @@ def test_one_broken_section_leaves_the_others(report, monkeypatch, capsys):
     [
         ('kind = "pie"', "kind must be one of"),
         ('kind = "hours"', "metric is required"),
+        ('kind = "trend"\nmetrics = ["runs"]\nby = "label"', "runs cannot be split by label"),
         ('kind = "hours"\nmetric = "jobs"', "metric must be one of"),
         ('kind = "ranking"\nmetric = "runs"\nwindows = ["year"]', "windows must be one of"),
         ('kind = "ranking"\nmetric = "runs"\nby = "label"', "runs cannot be split by label"),
@@ -486,3 +487,21 @@ def test_axis_labels_are_short_and_unique_when_a_chart_is_full(report, period):
     ticks = [shape.tick(name) for name in names]
     assert len(set(ticks)) == shape.shown
     assert max(map(len, ticks)) * shape.shown <= 84
+
+
+def test_trend_names_who_is_behind_each_period(report):
+    history = history_of(
+        report,
+        snapshot(1, ("spark", "x", 30, 1), ("airflow", "x", 10, 50)),
+        snapshot(2, ("spark-docker", "x", 10, 1), ("beam", "x", 10, 1)),
+        # Partial, and outnumbered: it stays out of the shares, as it does of the average.
+        snapshot(2.5, ("kafka", "x", 500, 1), skipped=3),
+        snapshot(4, ("spark", "x", 0, 9)),
+    )
+    options = {"metrics": ["queued_jobs", "running_jobs"], "periods": ["hour"]}
+    trend = draw(report, history, "trend", contributors=2, **options)
+    # Of the first metric, by PMC: 40 of 60 queued jobs, then a tie that the name decides.
+    assert cells(trend, "2027-03-10 09-12")[-1] == "`spark` 20 (67%), `airflow` 5 (17%)"
+    assert cells(trend, "2027-03-10 06-09")[-1] == "–"
+    assert "| Queued mostly from |" in trend
+    assert "mostly from" not in draw(report, history, "trend", **options)
