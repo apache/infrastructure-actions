@@ -74,11 +74,35 @@ RUN_COUNT_DAYS = 3
 RUN_COUNT_CAP = 2500
 
 WINDOWS = {"day": ("24 hours", 1), "week": ("7 days", 7), "month": ("30 days", 30)}
-PERIODS: dict[str, tuple[Callable[[datetime], str], int]] = {
-    # How to name the period a moment falls in, and how many of the latest ones to show.
-    "day": (lambda at: f"{at:%Y-%m-%d}", 14),
-    "week": (lambda at: f"{at:%G-W%V}", 12),
-    "month": (lambda at: f"{at:%Y-%m}", 12),
+SLOT_HOURS = 3  # How often snapshots are taken, so the finest step worth showing.
+
+
+def slot(hour: int) -> str:
+    """Name the slot of the day an hour falls in, such as 09-12."""
+    start = hour // SLOT_HOURS * SLOT_HOURS
+    return f"{start:02}-{start + SLOT_HOURS:02}"
+
+
+@dataclass(frozen=True)
+class Period:
+    name_of: Callable[[datetime], str]  # Names the period a moment falls in; has to sort by time.
+    shown: int  # How many of the latest ones to show.
+    header: str
+    per: str
+    tick: Callable[[str], str] = str  # Shortens a name to fit under a bar; has to stay unique.
+
+
+PERIODS = {
+    "hour": Period(
+        lambda at: f"{at:%Y-%m-%d} {slot(at.hour)}",
+        48 // SLOT_HOURS,
+        "Hours (UTC)",
+        f"{SLOT_HOURS} hours (day/hour)",
+        tick=lambda name: f"{name[8:10]}/{name[11:13]}",
+    ),
+    "day": Period(lambda at: f"{at:%Y-%m-%d}", 14, "Day", "day", tick=lambda name: name[5:]),
+    "week": Period(lambda at: f"{at:%G-W%V}", 12, "Week", "week", tick=lambda name: name[5:]),
+    "month": Period(lambda at: f"{at:%Y-%m}", 12, "Month", "month"),
 }
 METRICS = {"queued_jobs": "queued jobs", "running_jobs": "running jobs", "runs": "runs started per day"}
 SPARKS = "▁▂▃▄▅▆▇█"
@@ -345,11 +369,10 @@ def peak(points: list[Point], key: str | None = None) -> tuple[int, datetime | N
 
 def by_period(points: list[Point], period: str) -> dict[str, list[Point]]:
     """Group points into the latest periods of that length, oldest first."""
-    name_of, shown = PERIODS[period]
     groups: dict[str, list[Point]] = {}
     for point in points:
-        groups.setdefault(name_of(point.at), []).append(point)
-    return dict(list(groups.items())[-shown:])
+        groups.setdefault(PERIODS[period].name_of(point.at), []).append(point)
+    return dict(list(groups.items())[-PERIODS[period].shown :])
 
 
 # --- Render: Markdown and Mermaid -------------------------------------------------------
@@ -464,7 +487,9 @@ def render_trend(data: Data, options: dict) -> str:
     blocks = []
     for period in options["periods"]:
         groups = {metric: by_period(data.points(metric), period) for metric in options["metrics"]}
-        names = sorted({name for group in groups.values() for name in group})[-PERIODS[period][1] :]
+        shape = PERIODS[period]
+        names = sorted({name for group in groups.values() for name in group})[-shape.shown :]
+        ticks = [shape.tick(name) for name in names]
         charts, rows, any_partial = [], {name: [name] for name in names}, False
         for metric, group in groups.items():
             means, peaks = [], []
@@ -475,9 +500,9 @@ def render_trend(data: Data, options: dict) -> str:
                 means.append(mean(usual))
                 peaks.append(peak(points)[0])
                 rows[name] += [number(means[-1]) + ("\\*" if partial else ""), number(peaks[-1])]
-            title = f"{METRICS[metric].capitalize()} per {period}: bars average, line peak"
-            charts.append(chart(title, METRICS[metric], names, [("bar", means), ("line", peaks)]))
-        headers = [period.capitalize()]
+            title = f"{METRICS[metric].capitalize()} per {shape.per}: bars average, line peak"
+            charts.append(chart(title, METRICS[metric], ticks, [("bar", means), ("line", peaks)]))
+        headers = [shape.header]
         for metric in groups:
             headers += [f"{METRICS[metric].capitalize()}, average", "peak"]
         body = [*charts, table(headers, rows.values()), *([PARTIAL_NOTE] if any_partial else [])]
@@ -579,17 +604,15 @@ def render_utilisation(data: Data, options: dict) -> str:
 def render_hours(data: Data, options: dict) -> str:
     """The usual level of a metric through the day."""
     usual, partial = representative(data.window(data.points(options["metric"]), options["window"]))
-    hours: dict[int, list[Point]] = collections.defaultdict(list)
+    hours: dict[str, list[Point]] = collections.defaultdict(list)
     for point in usual:
-        # Three-hour slots: that is how often snapshots are taken.
-        hours[point.at.hour // 3 * 3].append(point)
+        hours[slot(point.at.hour)].append(point)
     if not hours:
         return "No data yet."
     unit = METRICS[options["metric"]]
     slots = sorted(hours)  # One with no snapshot yet is left out: a zero would read as no queue.
-    names = [f"{hour:02}-{hour + 3:02}" for hour in slots]
     title = f"Average {unit} by hour, last {WINDOWS[options['window']][0]}"
-    body = [chart(title, unit, names, [("bar", [mean(hours[hour]) for hour in slots])])]
+    body = [chart(title, unit, slots, [("bar", [mean(hours[name]) for name in slots])])]
     if partial:
         body.append(PARTIAL_NOTE.replace("\\* ", ""))
     return "\n\n".join(body)
