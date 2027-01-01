@@ -1013,7 +1013,7 @@ rate-limited queries were not retried then; check `repos_skipped` before compari
 #### The Trends Report
 
 After each scheduled snapshot, [`actions-queue-report.py`](utils/actions-queue-report.py) writes the
-trends across all of them to the job summary, as charts and tables: load per day, week and month,
+trends across all of them to the job summary, as charts and tables: load per 3 hours, day, week and month,
 the PMCs that queue the most on average and at peaks, how full each group of runners is, the busiest
 hours, and who starts the most runs. To see it, open the latest run of
 [Snapshot Actions queue](https://github.com/apache/infrastructure-actions/actions/workflows/actions-queue-snapshot.yml).
@@ -1053,8 +1053,10 @@ top = 20
 - `metric`: `queued_jobs`, `running_jobs`, or `runs` (workflow runs started per day).
 - `by`: `pmc`, `repo`, `label`, or `pool`, a group of labels defined under `[pools]`. `runs` can only
   be split by `pmc` or `repo`.
-- `windows` and `periods`: `day`, `week`, `month`. A window is the time up to now; a period is a
-  calendar one. A window is left out while it holds nothing more than a shorter one.
+- `windows`: `day`, `week`, `month`, each the time up to now. One is left out while it holds nothing
+  more than a shorter one.
+- `periods`: `hour`, `day`, `week`, `month`, by the calendar in UTC. `hour` shows the last 16 three-hour
+  slots that have a snapshot, normally two days. It does not suit `runs`, which is counted per day.
 
 A new kind of section is one function in the script, registered with `@section`. A mistake in the
 file is reported by section and option name. To try a change, download some snapshots and run:

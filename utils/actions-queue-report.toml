@@ -46,7 +46,7 @@ title = "Right now"
 kind = "trend"
 title = "Queue and runner load over time"
 metrics = ["queued_jobs", "running_jobs"]
-periods = ["day", "week", "month"]
+periods = ["day", "hour", "week", "month"]
 
 [[section]]
 kind = "ranking"

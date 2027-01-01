@@ -447,3 +447,42 @@ def test_ranking_chart_is_horizontal_so_long_names_fit(report):
     history = history_of(report, snapshot(1, ("shardingsphere", "x", 5, 0)))
     ranking = draw(report, history, "ranking", metric="queued_jobs", windows=["day"], chart=True)
     assert "xychart-beta horizontal" in ranking
+
+
+def test_trend_by_hour_has_a_row_per_three_hour_slot(report):
+    midnight = NOW.replace(hour=0, minute=0)
+    ago = lambda at: (NOW - at).total_seconds() / 3600  # noqa: E731
+    history = history_of(
+        report,
+        snapshot(ago(midnight - timedelta(minutes=10)), ("spark", "x", 7, 1)),
+        snapshot(ago(midnight + timedelta(minutes=10)), ("spark", "x", 10, 2)),
+        snapshot(ago(midnight + timedelta(minutes=170)), ("spark", "x", 30, 4)),
+        # Nothing between 03 and 06: that slot is left out, not drawn as an empty queue.
+        snapshot(ago(midnight + timedelta(hours=6)), ("spark", "x", 5, 3), skipped=2),
+    )
+    trend = draw(report, history, "trend", metrics=["queued_jobs", "running_jobs"], periods=["hour"])
+    assert cells(trend, "2027-03-09 21-24") == ["2027-03-09 21-24", "7", "7", "1", "1"]
+    assert cells(trend, "2027-03-10 00-03") == ["2027-03-10 00-03", "20", "30", "3", "4"]
+    assert cells(trend, "2027-03-10 06-09") == ["2027-03-10 06-09", "5\\*", "5", "3\\*", "3"]
+    assert 'x-axis ["09/21", "10/00", "10/06"]' in trend
+    assert "Queued jobs per 3 hours" in trend
+
+
+def test_trend_by_hour_shows_the_last_two_days_across_a_new_year(report):
+    start = datetime(2026, 12, 30, tzinfo=timezone.utc)
+    points = [report.Point(start + timedelta(hours=3 * n), False, {}) for n in range(20)]
+    names = list(report.by_period(points, "hour"))
+    assert len(names) == 16 and names == sorted(names)
+    assert (names[0], names[-1]) == ("2026-12-30 12-15", "2027-01-01 09-12")
+
+
+@pytest.mark.parametrize("period", ["hour", "day", "week", "month"])
+def test_axis_labels_are_short_and_unique_when_a_chart_is_full(report, period):
+    """Mermaid overlaps long labels and merges equal ones. 2026 has a week 53."""
+    shape = report.PERIODS[period]
+    start = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    step = {"hour": timedelta(hours=3), "day": timedelta(days=1), "week": timedelta(days=7), "month": timedelta(days=30.5)}
+    names = {shape.name_of(start + step[period] * n): None for n in range(shape.shown)}
+    ticks = [shape.tick(name) for name in names]
+    assert len(set(ticks)) == shape.shown
+    assert max(map(len, ticks)) * shape.shown <= 84
