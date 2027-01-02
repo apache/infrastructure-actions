@@ -201,7 +201,7 @@ runs:
       if: false
     - uses: jasonetco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5  # v2
       if: false
-    - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59  # v5.9.0
+    - uses: jdx/mise-action@bc30249b41c81d3b2b854c6d75811b645312ae9f  # v5.9.1
       if: false
     - uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623  # v2026.3.4
       if: false
